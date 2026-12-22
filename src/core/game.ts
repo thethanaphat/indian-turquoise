@@ -18,6 +18,8 @@ export const COMBO_TIME_EVERY = 5;
 export const MISS_MS = 1_000;
 // โอกาสที่หินใหม่จะเหมือนเม็ดข้างใต้ สุ่มล้วน ๆ แล้วกลุ่มใหญ่แทบไม่เกิด เกมจะไม่มีจังหวะลุ้น
 export const STICKY = 0.25;
+// ตัวคูณรวมของโบนัสเวลา ลดเหลือ 70% ตามที่ อ.ใหม่ ลองเล่นบนมือถือแล้วรู้สึกว่าได้เวลาเยอะไป
+export const BONUS_SCALE = 0.7;
 // ทุก ๆ เท่านี้ โบนัสเวลาจะเหลือครึ่งเดียว รับประกันว่าทุกเกมมีวันจบ
 export const BONUS_HALF_LIFE_MS = 30_000;
 
@@ -91,7 +93,7 @@ export const multiplierFor = (chain: number): number =>
 export function timeBonus(groupSize: number, chain: number, elapsed: number): number {
   let ms = groupSize >= 15 ? 6_000 : groupSize >= 10 ? 4_000 : groupSize >= 7 ? 2_000 : 0;
   if (groupSize >= COMBO_MIN_GROUP && chain > 0 && chain % COMBO_TIME_EVERY === 0) ms += 3_000;
-  return Math.round((ms * 0.5 ** (elapsed / BONUS_HALF_LIFE_MS)) / 100) * 100;
+  return Math.round((ms * BONUS_SCALE * 0.5 ** (elapsed / BONUS_HALF_LIFE_MS)) / 100) * 100;
 }
 
 function collapse(game: Game, removed: number[], rng: Rng): void {

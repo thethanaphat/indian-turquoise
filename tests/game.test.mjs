@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import * as G from '../.test-build/core/game.js';
 import { createRng } from '../.test-build/core/rng.js';
 import { addEntry, parseRecords } from '../.test-build/core/records.js';
+import { parseGame, serializeGame } from '../.test-build/core/save.js';
+
+const EMPTY = { games: 0, top: [], bestGroup: 0, bestChain: 0, longestMs: 0 };
 
 // กระดานลายหมากรุก: ไม่มีสีติดกันเลย แล้วค่อยระบายกลุ่มที่อยากทดสอบทับ
 function board(paint = {}) {
@@ -49,7 +52,7 @@ test('กลุ่ม 2 เม็ดไม่เพิ่มคอมโบ แ�
 test('คอมโบครบ 5 ได้เวลาเพิ่ม และช้าเกินกำหนดคอมโบหมด', () => {
   const g = board({ 0: 3, 1: 3, 2: 3 }); g.chain = 4; g.comboLeft = 1000; g.timeLeft = 20_000;
   const r = G.tap(g, 0, createRng(1));
-  assert.equal(r.bonusMs, 3000); assert.equal(g.timeLeft, 23_000);
+  assert.equal(r.bonusMs, 2100); assert.equal(g.timeLeft, 22_100);
   G.tick(g, G.COMBO_MS);
   assert.equal(g.chain, 0);
 });
@@ -57,7 +60,7 @@ test('คอมโบครบ 5 ได้เวลาเพิ่ม และ�
 test('กลุ่มใหญ่ได้เวลาเพิ่ม, โบนัสลดลงตามเวลา, ไม่เกินเพดาน', () => {
   assert.ok(G.timeBonus(15, 1, 0) > G.timeBonus(10, 1, 0));
   assert.equal(G.timeBonus(6, 1, 0), 0);
-  assert.equal(G.timeBonus(10, 1, G.BONUS_HALF_LIFE_MS), 2000);
+  assert.equal(G.timeBonus(10, 1, G.BONUS_HALF_LIFE_MS), 1400);
   const g = board({ 0: 3, 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 });
   g.timeLeft = G.MAX_MS;
   assert.equal(G.tap(g, 0, createRng(1)).bonusMs, 0);
@@ -74,12 +77,42 @@ test('นาฬิกาเริ่มที่จิ้มแรก หมด�
 });
 
 test('สถิติ: เรียงอันดับ เก็บ 5 อันดับ และข้อมูลเสียไม่พัง', () => {
-  assert.deepEqual(parseRecords('{พัง'), { games: 0, top: [] });
-  assert.deepEqual(parseRecords('null'), { games: 0, top: [] });
+  assert.deepEqual(parseRecords('{พัง'), EMPTY);
+  assert.deepEqual(parseRecords('null'), EMPTY);
   assert.equal(parseRecords('{"top":[null,{"score":"x"}]}').top.length, 0);
   let rec = parseRecords(null);
   for (const score of [10, 50, 30, 20, 40]) rec = addEntry(rec, { score, group: 2, chain: 1, at: 1 }).records;
   assert.equal(addEntry(rec, { score: 60, group: 2, chain: 1, at: 1 }).rank, 0);
   assert.equal(addEntry(rec, { score: 5, group: 2, chain: 1, at: 1 }).rank, -1);
   assert.equal(rec.top[0].score, 50); assert.equal(rec.games, 5);
+});
+
+test('สถิติที่ขาดบางช่องยังอ่านได้ และค่าสูงสุดไม่ถูกทับด้วยเกมที่แย่กว่า', () => {
+  const old = parseRecords('{"games":7,"top":[{"score":900,"group":12,"chain":4,"at":1},{"score":500,"group":3,"chain":9,"at":2}]}');
+  assert.deepEqual([old.games, old.top.length, old.bestGroup, old.bestChain], [7, 2, 12, 9]);
+  const next = addEntry(old, { score: 10, group: 2, chain: 1, at: 3 }, 65_000).records;
+  assert.deepEqual([next.games, next.bestGroup, next.bestChain, next.longestMs], [8, 12, 9, 65_000]);
+  assert.deepEqual(parseRecords(JSON.stringify(next)), next);
+});
+
+test('บันทึกเกมกลางคันแล้วเปิดกลับมาได้เหมือนเดิมและเล่นต่อได้', () => {
+  const rng = createRng(5);
+  const g = G.createGame(rng);
+  for (let i = 0; i < 80; i++) if (G.groupAt(g.grid, i).length > 2) { G.tap(g, i, rng); break; }
+  G.tick(g, 700.5);
+  const back = parseGame(serializeGame(g));
+  const plain = ({ grid, nextId, ...rest }) => ({ ...rest, colors: grid.map((s) => s.color) });
+  assert.deepEqual(plain(back), plain(g));
+  const i = back.grid.findIndex((_, k) => G.groupAt(back.grid, k).length > 1);
+  assert.equal(G.tap(back, i, rng).kind, 'clear');
+  assert.equal(new Set(back.grid.map((s) => s.id)).size, 80);
+});
+
+test('เกมที่บันทึกไว้เสียหรือผิดปกติ ให้ถือว่าไม่มี', () => {
+  const good = JSON.parse(serializeGame(Object.assign(G.createGame(createRng(1)), { started: true })));
+  assert.ok(parseGame(JSON.stringify(good)));
+  for (const bad of [{ colors: '012' }, { colors: '9'.repeat(80) }, { timeLeft: 0 }, { timeLeft: 1e9 }, { score: -1 }, { chain: 'x' }]) {
+    assert.equal(parseGame(JSON.stringify({ ...good, ...bad })), null);
+  }
+  for (const raw of [null, '', '{', 'null', '[]']) assert.equal(parseGame(raw), null);
 });

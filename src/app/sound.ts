@@ -1,13 +1,35 @@
 // สังเคราะห์เสียงสดด้วย Web Audio ไม่มีไฟล์เสียงให้โหลด และไล่ระดับเสียงตามคอมโบได้
+import { Music } from './music';
+
 let ctx: AudioContext | null = null;
+let master: AudioNode | null = null;
+let music: Music | null = null;
 let muted = false;
+let musicVolume = 0;
 
 export const setMuted = (value: boolean) => { muted = value; };
+
+/** 0 = ปิดเพลง */
+export function setMusic(volume: number): void {
+  musicVolume = volume;
+  if (volume > 0) music?.play(volume);
+  else music?.stop();
+}
+
+/** ออกจากแอปแล้วต้องเงียบสนิท ไม่ใช่เล่นเพลงต่ออยู่เบื้องหลัง */
+export const sleep = () => { void ctx?.suspend().catch(() => {}); };
 
 /** ต้องเรียกจากการแตะของผู้ใช้ iOS ถึงจะยอมให้มีเสียง */
 export function unlock(): void {
   try {
-    ctx ??= new AudioContext();
+    if (!ctx) {
+      ctx = new AudioContext();
+      // กันเสียงแตกเมื่อเพลงกับเสียงเก็บหินหลายชุดดังซ้อนกัน
+      master = ctx.createDynamicsCompressor();
+      master.connect(ctx.destination);
+      music = new Music(ctx, master);
+      setMusic(musicVolume);
+    }
     if (ctx.state !== 'running') void ctx.resume().catch(() => {});
   } catch {
     // ไม่มีเสียงก็เล่นได้
@@ -15,7 +37,7 @@ export function unlock(): void {
 }
 
 function note(freq: number, delay: number, length: number, volume: number, type: OscillatorType = 'sine'): void {
-  if (!ctx || muted || ctx.state !== 'running') return;
+  if (!ctx || !master || muted || ctx.state !== 'running') return;
   const at = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -24,7 +46,7 @@ function note(freq: number, delay: number, length: number, volume: number, type:
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(volume, at + 0.005);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  osc.connect(gain).connect(ctx.destination);
+  osc.connect(gain).connect(master);
   osc.start(at);
   osc.stop(at + length);
 }

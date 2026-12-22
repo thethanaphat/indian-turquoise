@@ -1,27 +1,45 @@
 export interface Entry { score: number; group: number; chain: number; at: number }
-export interface Records { games: number; top: Entry[] }
+export interface Records { games: number; top: Entry[]; bestGroup: number; bestChain: number; longestMs: number }
 
 export const TOP_SIZE = 5;
 
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
 /** อ่านแบบไม่เชื่อใจ: ข้อมูลในเครื่องเสียหรือถูกแก้ ก็แค่เริ่มใหม่ เกมต้องไม่พัง */
 export function parseRecords(raw: string | null): Records {
+  let data: Partial<Records> | null = null;
   try {
-    const data = JSON.parse(raw ?? '') as Partial<Records> | null;
-    const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-    const top = (Array.isArray(data?.top) ? data.top : [])
-      .filter((e) => e && num(e.score) && num(e.group) && num(e.chain) && num(e.at))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, TOP_SIZE);
-    return { games: num(data?.games) ? Math.floor(data.games) : top.length, top };
+    data = JSON.parse(raw ?? '') as Partial<Records> | null;
   } catch {
-    return { games: 0, top: [] };
+    // ใช้ค่าว่างด้านล่าง
   }
+  const top = (Array.isArray(data?.top) ? data.top : [])
+    .filter((e) => e && num(e.score) && num(e.group) && num(e.chain) && num(e.at))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TOP_SIZE);
+  // ค่าสูงสุดต้องไม่ต่ำกว่าที่เห็นในตารางอันดับ แม้ข้อมูลบางช่องหายไป
+  return {
+    games: num(data?.games) ? Math.floor(data.games) : top.length,
+    top,
+    bestGroup: Math.max(num(data?.bestGroup) ? data.bestGroup : 0, ...top.map((e) => e.group)),
+    bestChain: Math.max(num(data?.bestChain) ? data.bestChain : 0, ...top.map((e) => e.chain)),
+    longestMs: num(data?.longestMs) ? data.longestMs : 0,
+  };
 }
 
 /** rank: อันดับที่ได้ (0 = สถิติใหม่) หรือ -1 ถ้าไม่ติดตาราง */
-export function addEntry(records: Records, entry: Entry): { records: Records; rank: number } {
+export function addEntry(records: Records, entry: Entry, elapsedMs = 0): { records: Records; rank: number } {
   const top = entry.score > 0
     ? [...records.top, entry].sort((a, b) => b.score - a.score).slice(0, TOP_SIZE)
     : records.top;
-  return { records: { games: records.games + 1, top }, rank: top.indexOf(entry) };
+  return {
+    records: {
+      games: records.games + 1,
+      top,
+      bestGroup: Math.max(records.bestGroup, entry.group),
+      bestChain: Math.max(records.bestChain, entry.chain),
+      longestMs: Math.max(records.longestMs, elapsedMs),
+    },
+    rank: top.indexOf(entry),
+  };
 }

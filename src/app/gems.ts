@@ -3,11 +3,11 @@
 export interface Look { base: string; light: string; dark: string; vein: string }
 
 export const LOOKS: Look[] = [
-  { base: '#19b3a8', light: '#74e6d8', dark: '#08736f', vein: '#0a5452' }, // เทอร์ควอยซ์
-  { base: '#d63d2a', light: '#ff8a6b', dark: '#85170f', vein: '#8f2015' }, // ปะการัง
-  { base: '#f0a818', light: '#ffe07a', dark: '#a35f06', vein: '#b3710c' }, // อำพัน
-  { base: '#3257cf', light: '#86a6ff', dark: '#142a7d', vein: '#e3bd58' }, // ลาพิส
-  { base: '#ece3d3', light: '#ffffff', dark: '#a3937c', vein: '#c2b299' }, // เปลือกหอย
+  { base: '#5fc3b6', light: '#a5e6dc', dark: '#3c9d93', vein: '#2f8079' }, // เทอร์ควอยซ์
+  { base: '#e07b69', light: '#f6b3a2', dark: '#bd5747', vein: '#b04e40' }, // ปะการัง
+  { base: '#efc063', light: '#fbe3a6', dark: '#cf9638', vein: '#c08a34' }, // อำพัน
+  { base: '#6c8bd6', light: '#aabff0', dark: '#4864b0', vein: '#e8d49a' }, // ลาพิส
+  { base: '#f2e9dc', light: '#fffdf8', dark: '#cfc0ab', vein: '#cbbba4' }, // เปลือกหอย
 ];
 
 function polygon(p: Path2D, sides: number, r: number, turn: number): void {
@@ -36,27 +36,19 @@ export function makeSprites(size: number): HTMLCanvasElement[] {
     canvas.width = canvas.height = Math.max(1, Math.round(size));
     const c = canvas.getContext('2d')!;
     c.translate(canvas.width / 2, canvas.height / 2);
-    const r = size * 0.415;
+    const r = size * 0.43;
     c.lineJoin = 'round';
-    // ขอบเงินแบบตัวเรือนเครื่องประดับ
     const outer = shape(color, r);
-    const silver = c.createLinearGradient(-r, -r, r, r);
-    silver.addColorStop(0, '#f4f5f2');
-    silver.addColorStop(0.5, '#8d908e');
-    silver.addColorStop(1, '#d6d8d4');
-    c.strokeStyle = silver;
-    c.lineWidth = size * 0.07;
-    c.stroke(outer);
-    const fill = c.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.1, 0, 0, r * 1.15);
+    const fill = c.createRadialGradient(-r * 0.3, -r * 0.4, 0, 0, 0, r * 1.25);
     fill.addColorStop(0, look.light);
-    fill.addColorStop(0.45, look.base);
+    fill.addColorStop(0.5, look.base);
     fill.addColorStop(1, look.dark);
     c.fillStyle = fill;
     c.fill(outer);
     c.save();
     c.clip(outer);
     c.strokeStyle = look.vein;
-    c.globalAlpha = color === 0 ? 0.6 : 0.28;
+    c.globalAlpha = color === 0 ? 0.4 : 0.16;
     c.lineWidth = Math.max(1, size * 0.022);
     c.rotate(color * 1.3);
     for (const v of VEINS) {
@@ -65,10 +57,15 @@ export function makeSprites(size: number): HTMLCanvasElement[] {
       c.stroke();
     }
     c.restore();
-    c.fillStyle = 'rgba(255,255,255,.6)';
-    c.beginPath();
-    c.ellipse(-r * 0.3, -r * 0.42, r * 0.25, r * 0.12, -0.5, 0, Math.PI * 2);
-    c.fill();
+    // แสงฟุ้งแทนจุดขาวคม ให้ผิวดูนวลแบบหินขัด ไม่ใช่แก้ว
+    c.save();
+    c.clip(outer);
+    const glow = c.createRadialGradient(-r * 0.32, -r * 0.45, 0, -r * 0.32, -r * 0.45, r * 0.6);
+    glow.addColorStop(0, 'rgba(255,255,255,.5)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = glow;
+    c.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+    c.restore();
     return canvas;
   });
 }
