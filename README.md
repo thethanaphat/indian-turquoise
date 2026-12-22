@@ -7,7 +7,9 @@
 
 ## สถานะ (23 ธ.ค. 2569)
 
-เล่นได้ครบในเครื่อง **ยังไม่ได้ขึ้นเว็บ และยังไม่ได้ลองบน iPhone/Android จริง** (ความรู้สึกตอนจิ้ม เสียง Add to Home Screen)
+**เล่นได้ที่ https://thethanaphat.github.io/indian-turquoise/** — บน iPhone เปิดใน Safari แล้ว "เพิ่มไปยังหน้าจอโฮม"
+
+**ยังไม่ได้ลองบน iPhone/Android จริง** (ความรู้สึกตอนจิ้ม เสียง Add to Home Screen)
 
 ทดสอบแล้ว: เทสต์ตรรกะ 9 ข้อ · เล่นใน Chrome แบบไม่มีหน้าจอที่ 320×568, 390×844, 844×390 และ 1280×800
 (จิ้มได้คะแนน พักแล้วเวลาหยุด จบเกม จำสถิติ) · build จริงเปิดได้หลังปิดเซิร์ฟเวอร์
@@ -56,4 +58,5 @@ npm run build
 
 ## การ deploy
 
-เตรียม `.github/workflows/deploy.yml` แบบเดียวกับ Pathfill ไว้แล้ว: สร้าง repo, push เข้า `main`, ตั้ง Settings → Pages → Source เป็น GitHub Actions
+repo `thethanaphat/indian-turquoise` (public) · push เข้า `main` แล้ว GitHub Actions รันเทสต์ → build → ขึ้น GitHub Pages ให้เอง ถ้าเทสต์ตกจะไม่มีอะไรขึ้นเว็บ
+เป็นเว็บ static ล้วน ไม่ใช้ Railway เพราะไม่มีข้อมูลฝั่ง server
