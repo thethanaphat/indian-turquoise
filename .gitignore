@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.test-build/
+.DS_Store
+*.local
+
+# iCloud สร้างไฟล์ซ้ำชื่อลงท้าย " 2" เมื่อโฟลเดอร์บน Desktop ถูกเปลี่ยนชื่อระหว่างกำลังซิงก์
+* 2.*
+* 2

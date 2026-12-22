@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Indian Turquoise",
+  "short_name": "Turquoise",
+  "description": "จิ้มเก็บหินสีเดียวกันแข่งกับเวลา",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e8d6b8",
+  "theme_color": "#e8d6b8",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
