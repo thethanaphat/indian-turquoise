@@ -1,7 +1,7 @@
-import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, RELAX_LEVELS, createGame, multiplierFor, tap, tick, type Game, type Level, type Mode } from '../core/game.js';
+import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, RELAX_LEVELS, biggestGroup, createGame, groupPoints, multiplierFor, tap, tick, type Game, type Level, type Mode } from '../core/game.js';
 import { addEntry, type Records } from '../core/records.js';
 import { Board } from './board';
-import { SCENE, gemIcon, medallion } from './scene';
+import { LEVEL_ICON, SCENE, gemIcon, medallion } from './scene';
 import * as sound from './sound';
 import { loadGame, loadLevel, loadMusic, loadMuted, loadRecords, saveGame, saveLevel, saveMusic, saveMuted, saveRecords, trackOf, type Track } from './storage';
 
@@ -30,6 +30,7 @@ export class App {
   private last = 0;
   private frame = 0;
   private shownScore = 0;
+  private shownGrid: Game['grid'] | null = null;
   private lastSecond = 0;
   private readonly el: Record<'score' | 'best' | 'time' | 'bar' | 'mult' | 'combo' | 'dots' | 'overlay' | 'bonus' | 'pause' | 'stage' | 'shell' | 'menu' | 'menuBody' | 'biggest', HTMLElement>;
 
@@ -219,7 +220,12 @@ export class App {
       el.shell.classList.remove('low');
       el.time.textContent = String(game.movesLeft);
       el.bar.style.transform = `scaleX(${game.movesLeft / game.moves})`;
-      el.biggest.textContent = game.bestGroup ? `กลุ่มใหญ่สุด ${game.bestGroup} เม็ด` : 'ไม่จับเวลา คิดได้เต็มที่';
+      // กระดานเปลี่ยนเฉพาะตอนจิ้ม ไม่ต้องหาใหม่ทุกเฟรม
+      if (this.shownGrid !== game.grid) {
+        this.shownGrid = game.grid;
+        const { size, color } = biggestGroup(game.grid);
+        el.biggest.innerHTML = `${gemIcon(color)}ก้อนใหญ่สุดตอนนี้ <b>${size}</b> เม็ด <span>+${fmt(groupPoints(size))}</span>`;
+      }
       return;
     }
     const second = Math.ceil(game.timeLeft / 1000);
@@ -254,7 +260,7 @@ export class App {
   }
 
   private levels(): string {
-    return `<div class="tabs levels" role="group" aria-label="จำนวนครั้ง">${RELAX_LEVELS.map((n) => `<button data-act="level:${n}" aria-pressed="${n === this.level}">${LEVEL_NAME[n]}<small>${n} ครั้ง</small></button>`).join('')}</div>`;
+    return `<div class="tabs levels" role="group" aria-label="จำนวนครั้ง">${RELAX_LEVELS.map((n) => `<button data-act="level:${n}" aria-pressed="${n === this.level}"><span>${LEVEL_ICON[n]}${LEVEL_NAME[n]}</span><small>${n} ครั้ง</small></button>`).join('')}</div>`;
   }
 
   private modeButton(mode: Mode, gem: number, about: string): string {
@@ -291,7 +297,7 @@ export class App {
       <ul class="how"><li>จิ้มหินสีเดียวกันที่ติดกัน <b>ตั้งแต่ 2 เม็ด</b></li><li>เก็บทีเดียวยิ่งเยอะ คะแนนยิ่งพุ่ง</li></ul>
       <h3>Competitive</h3><ul class="how"><li>เริ่มที่ 60 วิ เก็บ <b>7 เม็ดขึ้นไป</b> หรือต่อคอมโบ <b>ครบ 5</b> ได้เวลาเพิ่ม</li>
       <li>คอมโบนับกลุ่ม 3 เม็ดขึ้นไป ห่างกันไม่เกิน 2 วิ คะแนนคูณได้ถึง ×5</li><li>จิ้มเม็ดเดี่ยว เสีย 1 วิ และคอมโบขาด</li></ul>
-      <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เลือกความยาวได้ <b>${RELAX_LEVELS.map((n) => `${LEVEL_NAME[n]} ${n}`).join(' · ')}</b> ครั้ง สถิติแยกกัน</li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
+      <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เลือกความยาวได้ <b>${RELAX_LEVELS.map((n) => `${LEVEL_NAME[n]} ${n}`).join(' · ')}</b> ครั้ง สถิติแยกกัน</li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>เหนือกระดานบอกสีและขนาดก้อนใหญ่สุดตอนนี้ พร้อมคะแนนที่จะได้</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
       <button class="plain" data-act="home">กลับ</button></div>`;
   }
 
@@ -308,7 +314,7 @@ export class App {
       ? `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>เฉลี่ยต่อครั้ง</dt><dd>${fmt(g.score / g.moves)}</dd></div>`
       : `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>คอมโบสูงสุด</dt><dd>${g.bestChain}</dd></div><div><dt>เล่นได้</dt><dd>${Math.round(g.elapsed / 1000)} วิ</dd></div>`;
     return `<h2>${rank === 0 ? 'สถิติใหม่!' : relax ? `ครบ ${g.moves} ครั้งแล้ว` : 'หมดเวลา'}</h2>
-      <p class="final">${fmt(g.score)}</p>${relax ? `<p class="note">Relax · ${LEVEL_NAME[g.moves]}</p>` : ''}
+      <p class="final">${fmt(g.score)}</p>${relax ? `<p class="note">${LEVEL_ICON[g.moves]}Relax · ${LEVEL_NAME[g.moves]}</p>` : ''}
       <dl class="${relax ? 'four' : ''}">${boxes}</dl>
       <button class="primary" data-act="start" data-default>เล่นอีกครั้ง</button>
       <div class="pair"><button class="plain" data-act="home">หน้าแรก</button><button class="plain" data-act="stats">สถิติ</button></div>`;

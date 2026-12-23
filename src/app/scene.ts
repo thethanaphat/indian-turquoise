@@ -21,6 +21,16 @@ export function medallion(): string {
   return `<div class="medallion" aria-hidden="true"><div class="ring">${ring}</div><img class="sun" src="${big}" alt=""></div>`;
 }
 
+const line = (body: string) =>
+  `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+// วาดเองแทนอีโมจิ เพราะอีโมจิหน้าตาต่างกันตามเครื่อง และสีไม่เปลี่ยนตามปุ่มที่เลือก
+export const LEVEL_ICON = {
+  50: line('<path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.500a2.500 2.500 0 0 1 0 5H16M8 3c-1 1.300 1 2.200 0 3.500M12 3c-1 1.300 1 2.200 0 3.500"/>'), // แก้วกาแฟ
+  100: line('<path d="M9 4V2.500M3.800 6.200 2.700 5.100M14.200 6.200l1.100-1.100M2.500 11H1.500M5.600 12.600A4 4 0 1 1 12.700 9.500"/><path d="M9 20a3.500 3.500 0 0 1 0-7 5 5 0 0 1 9.500 1.200A3 3 0 0 1 18.500 20z"/>'), // แดดบ่ายกับเมฆ
+  200: line('<path d="M3 12a9 9 0 0 1 18 0zM12 3v-.5M12 12v9M8 12c0-4 1.500-7.500 4-9 2.500 1.500 4 5 4 9M6 21h12"/>'), // ร่มชายหาด
+} as const;
+
 let icons: string[] | null = null;
 /** ภาพหินสีเดียวสำหรับตกแต่งปุ่ม */
 export const gemIcon = (color: number): string =>

@@ -90,6 +90,19 @@ export function groupAt(grid: Stone[], index: number): number[] {
   return queue;
 }
 
+/** กลุ่มใหญ่สุดบนกระดานตอนนี้ ใช้บอกผู้เล่นโหมด Relax ว่าเลี้ยงก้อนได้ใหญ่แค่ไหนแล้ว */
+export function biggestGroup(grid: Stone[]): { size: number; color: number } {
+  const seen = new Set<number>();
+  let best = { size: 0, color: 0 };
+  for (let i = 0; i < grid.length; i++) {
+    if (seen.has(i)) continue;
+    const group = groupAt(grid, i);
+    for (const at of group) seen.add(at);
+    if (group.length > best.size) best = { size: group.length, color: grid[i].color };
+  }
+  return best;
+}
+
 export function hasMove(grid: Stone[]): boolean {
   return grid.some((_, i) => groupAt(grid, i).length > 1);
 }

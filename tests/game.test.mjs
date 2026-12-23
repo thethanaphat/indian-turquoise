@@ -149,3 +149,8 @@ test('บันทึกเกม Relax ได้ และเกมที่บ
   const { mode, movesLeft, ...old } = JSON.parse(serializeGame(G.createGame(createRng(1))));
   assert.equal(parseGame(JSON.stringify(old)).mode, 'competitive');
 });
+
+test('หากลุ่มใหญ่สุดบนกระดานได้ถูกทั้งขนาดและสี', () => {
+  const g = board({ 0: 3, 1: 3, 2: 3, 40: 4, 41: 4, 48: 4, 49: 4, 57: 4 });
+  assert.deepEqual(G.biggestGroup(g.grid), { size: 5, color: 4 });
+});
