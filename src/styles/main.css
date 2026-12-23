@@ -76,9 +76,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .overlay.solid { background: var(--leather); }
 .card { width: min(100%, 360px); margin: auto; padding: 20px; border-radius: 16px; background: var(--card); text-align: center; }
 h1, h2 { margin: 0 0 12px; line-height: 1.2; }
-h1 { font-size: 1.6rem; color: var(--turq); }
 h2 { font-size: 1.3rem; }
-.how { margin: 0 0 16px; padding-left: 1.2em; text-align: left; font-size: .92rem; line-height: 1.5; }
+.how { margin: 0 0 12px; padding-left: 1.2em; text-align: left; font-size: .92rem; line-height: 1.5; }
 .how li::marker { color: var(--turq); }
 .how li + li { margin-top: 3px; }
 /* ปุ่มรองวางคู่ ประหยัดความสูงบนจอเล็ก */
@@ -102,3 +101,53 @@ dd { margin: 0; font-weight: 700; }
 .top li.me { background: #bfe5dc; }
 .top b { font-variant-numeric: tabular-nums; }
 .top small { margin-left: auto; color: var(--muted); }
+
+/* Relax: ช่องเวลาเป็นจำนวนครั้งที่เหลือ และไม่มีแถบคอมโบ */
+.biggest { display: none; font-size: .88rem; color: var(--muted); }
+[data-mode="relax"] .combo > :not(.biggest) { display: none; }
+[data-mode="relax"] .biggest { display: block; margin: auto; }
+[data-mode="relax"] .clock::after { content: "ครั้ง"; position: absolute; left: 100%; bottom: 4px; padding-left: 5px; font-size: .8rem; color: var(--muted); }
+
+/* ---------- เมนู ---------- */
+.menu { position: fixed; inset: 0; z-index: 2; overflow-y: auto; background: #46241f; }
+.scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+.menu-body { position: relative; min-height: 100%; display: flex; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 14px); }
+.menu-body > .card { box-shadow: 0 10px 30px rgba(43, 20, 16, .35); }
+h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 14px; padding: 4px; border-radius: 12px; background: #ecdcc0; }
+.tabs button { min-height: 40px; border-radius: 9px; background: transparent; font-weight: 600; }
+.tabs [aria-pressed="true"] { background: var(--turq); color: #fff; }
+
+.home { width: min(100%, 420px); margin: 0 auto; display: grid; grid-template-rows: minmax(auto, 50dvh) auto; align-content: start; gap: 14px; }
+.home header { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.home h1 { margin: 10px 0 0; text-align: center; font-family: Copperplate, "Rockwell", Georgia, serif; font-size: clamp(1.9rem, 10vw, 2.7rem); line-height: 1; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #46241f; }
+.home h1 span { display: block; margin-bottom: 4px; font-size: .5em; letter-spacing: .42em; text-indent: .42em; }
+.medallion { --size: clamp(120px, 25dvh, 230px); position: relative; width: var(--size); height: var(--size); }
+.sun { position: absolute; inset: 14%; width: 72%; height: 72%; filter: drop-shadow(0 4px 10px rgba(116, 54, 46, .45)); }
+.ring { position: absolute; inset: 0; animation: turn 120s linear infinite; }
+.ring img { position: absolute; left: 42.5%; top: 42.5%; width: 15%; transform: rotate(var(--a)) translateY(calc(var(--size) * -.42)); }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+
+.home nav { display: grid; gap: 10px; align-content: start; }
+.mode { display: flex; overflow: hidden; border-radius: 16px; background: var(--card); box-shadow: 0 4px 14px rgba(30, 12, 9, .35); }
+.go { flex: 1; min-width: 0; min-height: 78px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: none; text-align: left; }
+.go:active, .again:active, .links button:active { opacity: .7; }
+.gem { flex: none; width: 48px; }
+.go strong { display: block; font-size: 1.15rem; }
+.competitive .go strong { color: var(--coral); }
+.relax .go strong { color: var(--turq); }
+.go small { display: block; font-size: .8rem; line-height: 1.35; color: var(--muted); }
+.go .best { font-weight: 700; color: var(--ink); }
+.again { flex: none; width: 72px; border-left: 1.5px dashed #d6bf9b; background: none; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.links button, .links .toggle[aria-pressed] { min-height: 46px; margin: 0; padding: 2px; border-radius: 12px; background: #6f443d; box-shadow: none; font-size: .85rem; line-height: 1.2; font-weight: 600; color: #fbf3e3; }
+.links .toggle small { display: block; font-weight: 400; }
+.links .toggle[aria-pressed="false"] { background: #55302a; color: #cbb0a0; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* จอเตี้ย: ดันเส้นขอบฟ้าลง ชื่อเกมจะได้อยู่บนท้องฟ้า */
+  .scene { height: 165%; }
+  .home { width: min(100%, 760px); margin: auto; grid-template: auto / 1fr 1.25fr; align-items: center; gap: 28px; }
+  .medallion { --size: 44dvh; }
+}

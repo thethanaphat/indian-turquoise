@@ -1,10 +1,10 @@
-import { COLORS, COLS, MAX_MS, ROWS, type Game } from './game.js';
+import { COLORS, COLS, MAX_MS, RELAX_MOVES, ROWS, type Game } from './game.js';
 
 const FIELDS = ['score', 'timeLeft', 'elapsed', 'chain', 'comboLeft', 'bestGroup', 'bestChain', 'bonusTotal'] as const;
 
 /** เก็บเฉพาะสี ไม่เก็บ id เพราะ id มีไว้ให้ภาพไล่ตามหินระหว่างเล่นเท่านั้น */
 export function serializeGame(game: Game): string {
-  const data: Record<string, unknown> = { colors: game.grid.map((s) => s.color).join('') };
+  const data: Record<string, unknown> = { mode: game.mode, movesLeft: game.movesLeft, colors: game.grid.map((s) => s.color).join('') };
   for (const key of FIELDS) data[key] = game[key];
   return JSON.stringify(data);
 }
@@ -24,7 +24,11 @@ export function parseGame(raw: string | null): Game | null {
       values[key] = v;
     }
     if (values.timeLeft <= 0 || values.timeLeft > MAX_MS) return null;
-    return { ...values, grid, started: true, over: false, nextId: grid.length + 1 };
+    // เกมที่บันทึกก่อนมีโหมด Relax ไม่มีช่อง mode ให้ถือเป็นโหมดแข่งเวลา
+    const mode = data.mode === 'relax' ? 'relax' : 'competitive';
+    const movesLeft = mode === 'relax' ? Number(data.movesLeft) : 0;
+    if (mode === 'relax' && !(Number.isInteger(movesLeft) && movesLeft > 0 && movesLeft <= RELAX_MOVES)) return null;
+    return { ...values, mode, movesLeft, grid, started: true, over: false, nextId: grid.length + 1 };
   } catch {
     return null;
   }

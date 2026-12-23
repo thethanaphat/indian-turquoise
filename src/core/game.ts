@@ -23,9 +23,16 @@ export const BONUS_SCALE = 0.7;
 // ทุก ๆ เท่านี้ โบนัสเวลาจะเหลือครึ่งเดียว รับประกันว่าทุกเกมมีวันจบ
 export const BONUS_HALF_LIFE_MS = 30_000;
 
+// โหมด Relax ไม่จับเวลา แต่จำกัดจำนวนครั้ง คะแนนจึงมีความหมายและการเลี้ยงกลุ่มใหญ่เป็นการตัดสินใจจริง
+export const RELAX_MOVES = 50;
+
+export type Mode = 'competitive' | 'relax';
+
 export interface Stone { id: number; color: number }
 
 export interface Game {
+  mode: Mode;
+  movesLeft: number; // ใช้เฉพาะ relax
   grid: Stone[]; // เรียงแถวบนลงล่าง ซ้ายไปขวา
   score: number;
   timeLeft: number;
@@ -50,8 +57,9 @@ function newStone(game: { nextId: number }, rng: Rng, below?: Stone): Stone {
   return { id: game.nextId++, color };
 }
 
-export function createGame(rng: Rng): Game {
+export function createGame(rng: Rng, mode: Mode = 'competitive'): Game {
   const game: Game = {
+    mode, movesLeft: mode === 'relax' ? RELAX_MOVES : 0,
     grid: [], score: 0, timeLeft: START_MS, elapsed: 0, started: false, over: false,
     chain: 0, comboLeft: 0, bestGroup: 0, bestChain: 0, bonusTotal: 0, nextId: 1,
   };
@@ -118,7 +126,10 @@ export function tap(game: Game, index: number, rng: Rng): TapResult {
   // นาฬิกาเริ่มเดินที่จิ้มแรก ไม่ต้องมีนับถอยหลัง 3-2-1
   game.started = true;
   const group = groupAt(game.grid, index);
+  const relax = game.mode === 'relax';
   if (group.length < 2) {
+    // โหมดชิล จิ้มพลาดไม่เสียอะไรเลย
+    if (relax) return { kind: 'single', lostMs: 0 };
     game.chain = 0;
     game.comboLeft = 0;
     // เหลือไว้อย่างน้อย 1 ms ให้ tick เป็นที่เดียวที่ตัดสินว่าจบเกม
@@ -127,14 +138,15 @@ export function tap(game: Game, index: number, rng: Rng): TapResult {
     return { kind: 'single', lostMs };
   }
   const n = group.length;
-  if (n >= COMBO_MIN_GROUP) {
+  if (relax) game.movesLeft -= 1;
+  else if (n >= COMBO_MIN_GROUP) {
     game.chain += 1;
     game.comboLeft = COMBO_MS;
   }
   const multiplier = multiplierFor(game.chain);
   const points = groupPoints(n) * multiplier;
   const before = game.timeLeft;
-  game.timeLeft = Math.min(MAX_MS, before + timeBonus(n, game.chain, game.elapsed));
+  game.timeLeft = relax ? before : Math.min(MAX_MS, before + timeBonus(n, game.chain, game.elapsed));
   // รายงานเฉพาะเวลาที่ได้จริงหลังชนเพดาน ตัวเลขบนจอจะได้ไม่หลอก
   const bonusMs = game.timeLeft - before;
   game.bonusTotal += bonusMs;
@@ -150,12 +162,13 @@ export function tap(game: Game, index: number, rng: Rng): TapResult {
     game.grid = game.grid.map(() => newStone(game, rng));
     reshuffled = true;
   }
+  if (relax && game.movesLeft === 0) game.over = true;
   return { kind: 'clear', removed, color, points, multiplier, bonusMs, chain: game.chain, reshuffled };
 }
 
 /** คืน true เฉพาะครั้งที่เวลาหมดพอดี */
 export function tick(game: Game, ms: number): boolean {
-  if (!game.started || game.over) return false;
+  if (!game.started || game.over || game.mode === 'relax') return false;
   game.elapsed += ms;
   game.timeLeft = Math.max(0, game.timeLeft - ms);
   if (game.comboLeft > 0) {

@@ -32,3 +32,38 @@ for (const [name, bot] of Object.entries(bots)) {
   console.log(name.padEnd(14), `เวลา ${(mid((g) => g.elapsed) / 1000).toFixed(0)}s (นานสุด ${(Math.max(...runs.map((g) => g.elapsed)) / 1000).toFixed(0)}s)`,
     `คะแนน ${mid((g) => g.score)}`, `กลุ่มใหญ่สุด ${mid((g) => g.bestGroup)}`, `คอมโบ ${mid((g) => g.bestChain)}`);
 }
+
+// Relax: การเลี้ยงกลุ่มใหญ่ต้องคุ้มกว่าการเก็บก้อนใหญ่สุดที่เห็นทันที ไม่งั้นโหมดนี้ไม่มีอะไรให้คิด
+const groups = (g) => {
+  const seen = new Set(), out = [];
+  g.grid.forEach((s, i) => {
+    if (seen.has(i)) return;
+    const q = G.groupAt(g.grid, i);
+    q.forEach((k) => seen.add(k));
+    if (q.length > 1) out.push({ i, n: q.length, color: s.color });
+  });
+  return out.sort((a, b) => b.n - a.n);
+};
+const relax = {
+  'เก็บก้อนใหญ่สุดทันที': (g) => groups(g)[0].i,
+  'เลี้ยงทีละสี': (g, memo) => {
+    const all = groups(g);
+    memo.keep ??= 0;
+    const mine = all.filter((x) => x.color === memo.keep);
+    const others = all.filter((x) => x.color !== memo.keep);
+    // เก็บเมื่อก้อนโตพอ หรือใกล้หมดจำนวนครั้ง
+    if (mine[0] && (mine[0].n >= 30 || g.movesLeft === 1 || !others.length)) return mine[0].i;
+    return (others[0] ?? mine[0]).i;
+  },
+};
+for (const [name, pick] of Object.entries(relax)) {
+  const runs = [];
+  for (let seed = 1; seed <= 300; seed++) {
+    const rng = createRng(seed), memo = {};
+    const g = G.createGame(rng, 'relax');
+    while (!g.over) G.tap(g, pick(g, memo), rng);
+    runs.push(g);
+  }
+  const mid = (f) => runs.map(f).sort((a, b) => a - b)[150];
+  console.log(`Relax ${name}`.padEnd(28), `คะแนน ${mid((g) => g.score)} (สูงสุด ${Math.max(...runs.map((g) => g.score))})`, `กลุ่มใหญ่สุด ${mid((g) => g.bestGroup)}`);
+}

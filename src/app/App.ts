@@ -1,10 +1,14 @@
-import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, createGame, multiplierFor, tap, tick, type Game } from '../core/game.js';
+import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, RELAX_MOVES, createGame, multiplierFor, tap, tick, type Game, type Mode } from '../core/game.js';
 import { addEntry, type Records } from '../core/records.js';
 import { Board } from './board';
+import { SCENE, gemIcon, medallion } from './scene';
 import * as sound from './sound';
 import { loadGame, loadMusic, loadMuted, loadRecords, saveGame, saveMusic, saveMuted, saveRecords } from './storage';
 
 type Screen = 'home' | 'stats' | 'how' | 'playing' | 'paused' | 'over';
+
+const MENUS: Screen[] = ['home', 'stats', 'how'];
+const MODE_NAME: Record<Mode, string> = { competitive: 'Competitive', relax: 'Relax' };
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const secs = (ms: number) => `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}`;
@@ -13,18 +17,20 @@ export class App {
   game: Game;
   screen: Screen = 'home';
   private readonly board: Board;
-  private records: Records = loadRecords();
+  private mode: Mode = 'competitive';
+  private records: Record<Mode, Records> = { competitive: loadRecords('competitive'), relax: loadRecords('relax') };
+  private readonly medallion = medallion();
   private muted = loadMuted();
   private music = loadMusic();
   private last = 0;
   private frame = 0;
   private shownScore = 0;
   private lastSecond = 0;
-  private readonly el: Record<'score' | 'best' | 'time' | 'bar' | 'mult' | 'combo' | 'dots' | 'overlay' | 'bonus' | 'pause' | 'stage', HTMLElement>;
+  private readonly el: Record<'score' | 'best' | 'time' | 'bar' | 'mult' | 'combo' | 'dots' | 'overlay' | 'bonus' | 'pause' | 'stage' | 'shell' | 'menu' | 'menuBody' | 'biggest', HTMLElement>;
 
   constructor(root: HTMLElement) {
     root.innerHTML = `
-      <main class="shell">
+      <main class="shell" data-el="shell">
         <div class="panel"><header class="hud">
           <div class="stat"><span>คะแนน</span><strong data-el="score">0</strong><small>ดีสุด <b data-el="best">0</b></small></div>
           <div class="clock"><strong data-el="time">60</strong><em data-el="bonus" aria-live="polite"></em></div>
@@ -33,9 +39,10 @@ export class App {
           </div>
         </header>
         <div class="timebar"><i data-el="bar"></i></div>
-        <div class="combo"><b data-el="mult">×1</b><div class="combobar"><i data-el="combo"></i></div><span class="dots" data-el="dots">${'<i></i>'.repeat(COMBO_TIME_EVERY)}</span></div></div>
+        <div class="combo"><b data-el="mult">×1</b><div class="combobar"><i data-el="combo"></i></div><span class="dots" data-el="dots">${'<i></i>'.repeat(COMBO_TIME_EVERY)}</span><span class="biggest" data-el="biggest"></span></div></div>
         <div class="stage" data-el="stage"><section class="overlay" data-el="overlay"></section></div>
-      </main>`;
+      </main>
+      <section class="menu" data-el="menu">${SCENE}<div class="menu-body" data-el="menuBody"></div></section>`;
     this.el = Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-el]')].map((e) => [e.dataset.el, e])) as App['el'];
     this.game = createGame(Math.random);
     this.board = new Board(this.game, (i) => this.tapStone(i), () => this.wake());
@@ -49,7 +56,7 @@ export class App {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       // ไม่ใช้ focus() ที่ปุ่ม เพราะจะมีกรอบโฟกัสค้างบนมือถือ
       if ((e.code === 'Enter' || e.code === 'Space') && !(document.activeElement instanceof HTMLButtonElement) && !this.el.overlay.inert) {
-        this.el.overlay.querySelector<HTMLButtonElement>('.primary')?.click();
+        this.panel.querySelector<HTMLButtonElement>('[data-default]')?.click();
       } else if (e.code === 'KeyM') this.act('mute');
       else if (e.code === 'KeyN') this.act('music');
       else if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -58,7 +65,11 @@ export class App {
       }
     });
     // สลับแอปหรือมีสายเข้า ให้พักเอง ไม่งั้นเวลาหมดโดยไม่ได้เล่น
-    const leave = () => { this.pause(); sound.sleep(); };
+    const leave = () => {
+      // Relax ไม่มีนาฬิกา ไม่ต้องขึ้นหน้าพักให้รำคาญ เกมถูกบันทึกทุกครั้งที่จิ้มอยู่แล้ว
+      if (this.game.mode === 'competitive') this.pause();
+      sound.sleep();
+    };
     document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
     window.addEventListener('pagehide', leave);
     window.addEventListener('blur', leave);
@@ -72,22 +83,26 @@ export class App {
     if (this.screen === 'playing') this.show('paused');
   }
 
-  private act(name: string): void {
+  /** ส่วนที่ผู้เล่นกดได้ตอนนี้: เมนูเต็มจอ หรือการ์ดที่ลอยบนกระดาน */
+  private get panel(): HTMLElement {
+    return MENUS.includes(this.screen) ? this.el.menuBody : this.el.overlay;
+  }
+
+  /** ปุ่มระบุโหมดต่อท้ายได้ เช่น start:relax ถ้าไม่ระบุใช้โหมดล่าสุด */
+  private act(action: string): void {
     sound.unlock();
+    const [name, mode] = action.split(':');
+    if (mode === 'competitive' || mode === 'relax') this.mode = mode;
     if (name === 'start') {
-      saveGame(null);
-      this.play(createGame(Math.random));
+      saveGame(this.mode, null);
+      this.play(createGame(Math.random, this.mode));
     } else if (name === 'continue') {
-      const saved = loadGame();
+      const saved = loadGame(this.mode);
       if (saved) this.play(saved);
       else this.show('home');
     } else if (name === 'pause') this.pause();
     else if (name === 'resume' && this.screen === 'paused') this.show('playing');
-    else if (name === 'home') {
-      // เปลี่ยนเป็นกระดานประกอบฉาก ไม่ให้เห็นกระดานจริงของเกมที่หยุดไว้
-      if (this.game.started) this.setGame(createGame(Math.random));
-      this.show('home');
-    } else if (name === 'stats' || name === 'how') this.show(name);
+    else if (name === 'home' || name === 'stats' || name === 'how') this.show(name);
     else if (name === 'mute') {
       this.muted = !this.muted;
       saveMuted(this.muted);
@@ -114,10 +129,10 @@ export class App {
 
   private syncToggles(): void {
     for (const [act, on, label] of [['music', this.music, 'เพลง'], ['mute', !this.muted, 'เสียง']] as const) {
-      const b = this.el.overlay.querySelector(`[data-act="${act}"]`);
+      const b = this.panel.querySelector(`[data-act="${act}"]`);
       if (!b) continue;
       b.setAttribute('aria-pressed', String(on));
-      b.textContent = `${label} ${on ? 'เปิด' : 'ปิด'}`;
+      b.innerHTML = `${label} <small>${on ? 'เปิด' : 'ปิด'}</small>`;
     }
     // ตอนพักเบาลง ให้รู้ว่าเกมหยุดอยู่
     sound.setMusic(!this.music ? 0 : this.screen === 'paused' ? 0.6 : 1.5);
@@ -129,16 +144,20 @@ export class App {
     const spots = this.board.spots(index);
     const result = tap(this.game, index, Math.random);
     if (result.kind === 'single') {
-      this.board.miss(index);
-      sound.playMiss();
+      if (result.lostMs > 0) {
+        this.board.miss(index);
+        sound.playMiss();
+      }
     } else if (result.kind === 'clear') {
       this.board.cleared(spots, result.color, `+${fmt(result.points)}`);
-      sound.playClear(spots.length, result.chain);
+      sound.playClear(spots.length, result.chain || Math.floor(spots.length / 3));
       if (result.bonusMs >= 100) {
         this.flashBonus(`+${secs(result.bonusMs)} วิ`);
         sound.playBonus();
       }
       if (spots.length >= 7) navigator.vibrate?.(30);
+      if (this.game.over) this.finish();
+      else if (this.game.mode === 'relax') saveGame('relax', this.game);
     }
     this.wake();
   }
@@ -168,7 +187,7 @@ export class App {
     const moving = this.board.animate(Math.min(ms, 40) / 1000);
     this.board.draw();
     this.hud();
-    if (moving || (this.screen === 'playing' && this.game.started) || this.shownScore !== this.game.score) {
+    if (moving || (this.screen === 'playing' && this.game.started && this.game.mode === 'competitive') || this.shownScore !== this.game.score) {
       this.frame = requestAnimationFrame(this.loop);
     }
   };
@@ -178,11 +197,19 @@ export class App {
     const gap = game.score - this.shownScore;
     this.shownScore = gap < 5 ? game.score : this.shownScore + gap * 0.2;
     el.score.textContent = fmt(this.shownScore);
-    el.best.textContent = fmt(Math.max(this.records.top[0]?.score ?? 0, this.shownScore));
+    el.best.textContent = fmt(Math.max(this.records[game.mode].top[0]?.score ?? 0, this.shownScore));
+    el.shell.dataset.mode = game.mode;
+    if (game.mode === 'relax') {
+      el.shell.classList.remove('low');
+      el.time.textContent = String(game.movesLeft);
+      el.bar.style.transform = `scaleX(${game.movesLeft / RELAX_MOVES})`;
+      el.biggest.textContent = game.bestGroup ? `กลุ่มใหญ่สุด ${game.bestGroup} เม็ด` : 'ไม่จับเวลา คิดได้เต็มที่';
+      return;
+    }
     const second = Math.ceil(game.timeLeft / 1000);
     el.time.textContent = String(second);
     const low = game.started && second <= 10;
-    el.stage.parentElement!.classList.toggle('low', low);
+    el.shell.classList.toggle('low', low);
     if (low && second !== this.lastSecond && second > 0 && this.screen === 'playing') sound.playTick();
     this.lastSecond = second;
     el.bar.style.transform = `scaleX(${game.timeLeft / MAX_MS})`;
@@ -195,70 +222,93 @@ export class App {
   }
 
   private finish(): void {
-    const { score, bestGroup, bestChain, elapsed } = this.game;
-    const { records, rank } = addEntry(this.records, { score, group: bestGroup, chain: bestChain, at: Date.now() }, elapsed);
-    this.records = records;
-    saveRecords(records);
-    saveGame(null);
+    const { mode, score, bestGroup, bestChain, elapsed } = this.game;
+    const { records, rank } = addEntry(this.records[mode], { score, group: bestGroup, chain: bestChain, at: Date.now() }, elapsed);
+    this.records[mode] = records;
+    saveRecords(mode, records);
+    saveGame(mode, null);
     sound.playOver();
     this.show('over', rank);
   }
 
-  private topList(rank = -1): string {
+  private topList(mode: Mode, rank = -1): string {
     const day = (at: number) => new Date(at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-    return `<ol class="top">${this.records.top.map((e, i) => `<li class="${i === rank ? 'me' : ''}"><span>${i + 1}</span><b>${fmt(e.score)}</b><small>${day(e.at)}</small></li>`).join('')}</ol>`;
+    return `<ol class="top">${this.records[mode].top.map((e, i) => `<li class="${i === rank ? 'me' : ''}"><span>${i + 1}</span><b>${fmt(e.score)}</b><small>${day(e.at)}</small></li>`).join('')}</ol>`;
+  }
+
+  private modeButton(mode: Mode, gem: number, about: string): string {
+    const saved = loadGame(mode);
+    const best = this.records[mode].top[0]?.score;
+    const left = saved && (mode === 'relax' ? `${saved.movesLeft} ครั้ง` : `${Math.ceil(saved.timeLeft / 1000)} วิ`);
+    const line = saved ? `<b>เล่นต่อ</b> ${fmt(saved.score)} คะแนน เหลือ ${left}` : about;
+    return `<div class="mode ${mode}">
+      <button class="go" data-act="${saved ? 'continue' : 'start'}:${mode}"${mode === 'competitive' ? ' data-default' : ''}>${gemIcon(gem)}
+        <span><strong>${MODE_NAME[mode]}</strong><small>${line}</small>${best ? `<small class="best">ดีสุด ${fmt(best)}</small>` : ''}</span></button>
+      ${saved ? `<button class="again" data-act="start:${mode}">เริ่มใหม่</button>` : ''}</div>`;
+  }
+
+  private page(screen: Screen): string {
+    if (screen === 'home') {
+      return `<div class="home"><header>${this.medallion}<h1><span>Indian</span>Turquoise</h1></header>
+        <nav>${this.modeButton('competitive', 1, 'แข่งความเร็ว ต่อคอมโบ ชิงเวลาเพิ่ม')}
+        ${this.modeButton('relax', 0, `ไม่จับเวลา ${RELAX_MOVES} ครั้ง ค่อย ๆ เลี้ยงกลุ่มใหญ่`)}
+        <div class="links"><button data-act="stats">สถิติ</button><button data-act="how">วิธีเล่น</button><button class="toggle" data-act="music"></button><button class="toggle" data-act="mute"></button></div></nav></div>`;
+    }
+    if (screen === 'stats') {
+      const mode = this.mode;
+      const r = this.records[mode];
+      const box = (dt: string, dd: string) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
+      const boxes = [box('เล่นจบแล้ว', `${fmt(r.games)} เกม`), box('กลุ่มใหญ่สุด', `${r.bestGroup} เม็ด`)];
+      if (mode === 'competitive') boxes.push(box('เล่นได้นานสุด', r.longestMs ? `${Math.round(r.longestMs / 1000)} วิ` : '–'), box('คอมโบสูงสุด', String(r.bestChain)));
+      const tabs = (['competitive', 'relax'] as const).map((m) => `<button data-act="stats:${m}" aria-pressed="${m === mode}">${MODE_NAME[m]}</button>`).join('');
+      return `<div class="card"><h2>สถิติ</h2><div class="tabs">${tabs}</div>
+        ${r.games ? `<dl class="four">${boxes.join('')}</dl>${this.topList(mode)}` : '<p class="note">ยังไม่มีสถิติ เล่นจบเกมแรกแล้วจะขึ้นที่นี่</p>'}
+        <button class="plain" data-act="home">กลับ</button></div>`;
+    }
+    return `<div class="card"><h2>วิธีเล่น</h2>
+      <ul class="how"><li>จิ้มหินสีเดียวกันที่ติดกัน <b>ตั้งแต่ 2 เม็ด</b></li><li>เก็บทีเดียวยิ่งเยอะ คะแนนยิ่งพุ่ง</li></ul>
+      <h3>Competitive</h3><ul class="how"><li>เริ่มที่ 60 วิ เก็บ <b>7 เม็ดขึ้นไป</b> หรือต่อคอมโบ <b>ครบ 5</b> ได้เวลาเพิ่ม</li>
+      <li>คอมโบนับกลุ่ม 3 เม็ดขึ้นไป ห่างกันไม่เกิน 2 วิ คะแนนคูณได้ถึง ×5</li><li>จิ้มเม็ดเดี่ยว เสีย 1 วิ และคอมโบขาด</li></ul>
+      <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เก็บได้ <b>${RELAX_MOVES} ครั้ง</b></li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
+      <button class="plain" data-act="home">กลับ</button></div>`;
   }
 
   private card(screen: Screen, rank: number): string {
-    const toggles = '<div class="pair"><button class="toggle" data-act="music"></button><button class="toggle" data-act="mute"></button></div>';
-    if (screen === 'home') {
-      const saved = loadGame();
-      return `<h1>Indian Turquoise</h1>
-        ${saved ? `<button class="primary" data-act="continue">เล่นต่อ<small>${fmt(saved.score)} คะแนน · เหลือ ${Math.ceil(saved.timeLeft / 1000)} วิ</small></button>
-        <button class="plain" data-act="start">เริ่มเกมใหม่</button>` : '<button class="primary" data-act="start">เริ่มเล่น</button>'}
-        <div class="pair"><button class="plain" data-act="stats">สถิติ</button><button class="plain" data-act="how">วิธีเล่น</button></div>
-        ${toggles}`;
-    }
-    if (screen === 'stats') {
-      const r = this.records;
-      return `<h2>สถิติ</h2>
-        ${r.games ? `<dl class="four"><div><dt>เล่นจบแล้ว</dt><dd>${fmt(r.games)} เกม</dd></div><div><dt>เล่นได้นานสุด</dt><dd>${r.longestMs ? `${Math.round(r.longestMs / 1000)} วิ` : '–'}</dd></div><div><dt>กลุ่มใหญ่สุด</dt><dd>${r.bestGroup} เม็ด</dd></div><div><dt>คอมโบสูงสุด</dt><dd>${r.bestChain}</dd></div></dl>${this.topList()}` : '<p class="note">ยังไม่มีสถิติ เล่นจบเกมแรกแล้วจะขึ้นที่นี่</p>'}
-        <button class="plain" data-act="home">กลับ</button>`;
-    }
-    if (screen === 'how') {
-      return `<h2>วิธีเล่น</h2><ul class="how">
-          <li>จิ้มหินสีเดียวกันที่ติดกัน <b>ตั้งแต่ 2 เม็ด</b></li>
-          <li>เก็บทีเดียวยิ่งเยอะ คะแนนยิ่งพุ่ง</li>
-          <li>เก็บ <b>7 เม็ดขึ้นไป</b> หรือต่อคอมโบ <b>ครบ 5</b> ได้เวลาเพิ่ม</li>
-          <li>คอมโบนับกลุ่ม 3 เม็ดขึ้นไป ห่างกันไม่เกิน 2 วิ</li>
-          <li>จิ้มเม็ดเดี่ยว เสีย 1 วิ และคอมโบขาด</li>
-        </ul><button class="plain" data-act="home">กลับ</button>`;
-    }
-    if (screen === 'paused') {
-      return `<h2>พักอยู่</h2>${this.game.started ? '<p class="note">เก็บเกมนี้ไว้ให้แล้ว ปิดแอปไปทำธุระได้เลย</p>' : ''}
-        <button class="primary" data-act="resume">เล่นต่อ</button>
-        <div class="pair"><button class="plain" data-act="home">หน้าแรก</button><button class="plain" data-act="start">เริ่มใหม่</button></div>
-        ${toggles}`;
-    }
     const g = this.game;
-    return `<h2>${rank === 0 ? 'สถิติใหม่!' : 'หมดเวลา'}</h2>
+    if (screen === 'paused') {
+      return `<h2>พักอยู่</h2>${g.started ? '<p class="note">เก็บเกมนี้ไว้ให้แล้ว ปิดแอปไปทำธุระได้เลย</p>' : ''}
+        <button class="primary" data-act="resume" data-default>เล่นต่อ</button>
+        <div class="pair"><button class="plain" data-act="home">หน้าแรก</button><button class="plain" data-act="start">เริ่มใหม่</button></div>
+        <div class="pair"><button class="toggle" data-act="music"></button><button class="toggle" data-act="mute"></button></div>`;
+    }
+    const relax = g.mode === 'relax';
+    const boxes = relax
+      ? `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>เฉลี่ยต่อครั้ง</dt><dd>${fmt(g.score / RELAX_MOVES)}</dd></div>`
+      : `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>คอมโบสูงสุด</dt><dd>${g.bestChain}</dd></div><div><dt>เล่นได้</dt><dd>${Math.round(g.elapsed / 1000)} วิ</dd></div>`;
+    return `<h2>${rank === 0 ? 'สถิติใหม่!' : relax ? `ครบ ${RELAX_MOVES} ครั้งแล้ว` : 'หมดเวลา'}</h2>
       <p class="final">${fmt(g.score)}</p>
-      <dl><div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>คอมโบสูงสุด</dt><dd>${g.bestChain}</dd></div><div><dt>เล่นได้</dt><dd>${Math.round(g.elapsed / 1000)} วิ</dd></div></dl>
-      <button class="primary" data-act="start">เล่นอีกครั้ง</button>
+      <dl class="${relax ? 'four' : ''}">${boxes}</dl>
+      <button class="primary" data-act="start" data-default>เล่นอีกครั้ง</button>
       <div class="pair"><button class="plain" data-act="home">หน้าแรก</button><button class="plain" data-act="stats">สถิติ</button></div>`;
   }
 
   private show(screen: Screen, rank = -1): void {
     this.screen = screen;
-    const { overlay, pause } = this.el;
+    const { overlay, pause, menu, menuBody, shell } = this.el;
+    const inMenu = MENUS.includes(screen);
     pause.hidden = screen !== 'playing';
-    overlay.hidden = screen === 'playing';
+    overlay.hidden = inMenu || screen === 'playing';
+    // เมนูทับเกมเต็มจอ ต้องกดหรือกด Tab ทะลุไปถึงกระดานข้างใต้ไม่ได้
+    menu.hidden = !inMenu;
+    shell.inert = inMenu;
     // ตอนพักต้องบังกระดานมิด ไม่งั้นกดพักเพื่อนั่งหากลุ่มใหญ่ได้
-    overlay.classList.toggle('solid', screen === 'paused');
+    overlay.classList.toggle('solid', screen === 'paused' && this.game.mode === 'competitive');
     // บันทึกทันทีที่พัก (รวมตอนสลับแอป) มือถือปิดแอปเบื้องหลังเมื่อไรก็ได้โดยไม่บอก
-    if (screen === 'paused') saveGame(this.game.started ? this.game : null);
+    if (screen === 'paused') saveGame(this.game.mode, this.game.started ? this.game : null);
     // เล่นอยู่แล้วกด Space ต้องไม่ไปโดนปุ่มที่เพิ่งคลิก และเนื้อหาหน้าก่อนต้องไม่เหลือให้ Enter กดซ้ำ
-    overlay.innerHTML = screen === 'playing' ? '' : `<div class="card">${this.card(screen, rank)}</div>`;
+    menuBody.innerHTML = inMenu ? this.page(screen) : '';
+    menu.scrollTop = 0;
+    overlay.innerHTML = overlay.hidden ? '' : `<div class="card">${this.card(screen, rank)}</div>`;
     (document.activeElement as HTMLElement | null)?.blur();
     // นิ้วที่ยังจิ้มรัวอยู่ตอนหมดเวลา จะไปโดนปุ่มแล้วข้ามหน้าคะแนนไปเลย
     overlay.inert = screen === 'over';

@@ -116,3 +116,31 @@ test('เกมที่บันทึกไว้เสียหรือผ�
   }
   for (const raw of [null, '', '{', 'null', '[]']) assert.equal(parseGame(raw), null);
 });
+
+test('Relax: ไม่จับเวลา ไม่มีคอมโบและโบนัสเวลา จิ้มพลาดไม่เสียอะไร จบเมื่อครบจำนวนครั้ง', () => {
+  const rng = createRng(3);
+  const g = G.createGame(rng, 'relax');
+  let score = 0;
+  for (let k = 0; k < G.RELAX_MOVES; k++) {
+    assert.equal(g.over, false);
+    const single = g.grid.findIndex((_, i) => G.groupAt(g.grid, i).length === 1);
+    if (single >= 0) { assert.equal(G.tap(g, single, rng).lostMs, 0); assert.equal(g.movesLeft, G.RELAX_MOVES - k); }
+    assert.equal(G.tick(g, 600_000), false);
+    const i = g.grid.findIndex((_, n) => G.groupAt(g.grid, n).length > 1);
+    const size = G.groupAt(g.grid, i).length;
+    const r = G.tap(g, i, rng);
+    assert.deepEqual([r.multiplier, r.bonusMs, r.points], [1, 0, G.groupPoints(size)]);
+    score += r.points;
+  }
+  assert.equal(g.over, true); assert.equal(g.score, score); assert.equal(g.timeLeft, G.START_MS);
+  assert.equal(G.tap(g, 0, rng).kind, 'ignored');
+});
+
+test('บันทึกเกม Relax ได้ และเกมที่บันทึกจากรุ่นก่อนยังเปิดได้', () => {
+  const g = Object.assign(G.createGame(createRng(1), 'relax'), { movesLeft: 12 });
+  const back = parseGame(serializeGame(g));
+  assert.deepEqual([back.mode, back.movesLeft], ['relax', 12]);
+  for (const movesLeft of [0, 51, 1.5, 'x']) assert.equal(parseGame(JSON.stringify({ ...JSON.parse(serializeGame(g)), movesLeft })), null);
+  const { mode, movesLeft, ...old } = JSON.parse(serializeGame(G.createGame(createRng(1))));
+  assert.equal(parseGame(JSON.stringify(old)).mode, 'competitive');
+});
