@@ -1,14 +1,16 @@
-import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, RELAX_MOVES, createGame, multiplierFor, tap, tick, type Game, type Mode } from '../core/game.js';
+import { COMBO_MS, COMBO_TIME_EVERY, MAX_MS, RELAX_LEVELS, createGame, multiplierFor, tap, tick, type Game, type Level, type Mode } from '../core/game.js';
 import { addEntry, type Records } from '../core/records.js';
 import { Board } from './board';
 import { SCENE, gemIcon, medallion } from './scene';
 import * as sound from './sound';
-import { loadGame, loadMusic, loadMuted, loadRecords, saveGame, saveMusic, saveMuted, saveRecords } from './storage';
+import { loadGame, loadLevel, loadMusic, loadMuted, loadRecords, saveGame, saveLevel, saveMusic, saveMuted, saveRecords, trackOf, type Track } from './storage';
 
 type Screen = 'home' | 'stats' | 'how' | 'playing' | 'paused' | 'over';
 
 const MENUS: Screen[] = ['home', 'stats', 'how'];
 const MODE_NAME: Record<Mode, string> = { competitive: 'Competitive', relax: 'Relax' };
+// ตั้งชื่อตามเวลาว่างที่มี เดาความยาวเกมได้จากชื่อ
+const LEVEL_NAME: Record<Level, string> = { 50: 'จิบกาแฟ', 100: 'พักบ่าย', 200: 'วันหยุด' };
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const secs = (ms: number) => `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}`;
@@ -18,7 +20,10 @@ export class App {
   screen: Screen = 'home';
   private readonly board: Board;
   private mode: Mode = 'competitive';
-  private records: Record<Mode, Records> = { competitive: loadRecords('competitive'), relax: loadRecords('relax') };
+  private level: Level = loadLevel();
+  private records: Record<Track, Records> = {
+    competitive: loadRecords('competitive'), relax50: loadRecords('relax50'), relax100: loadRecords('relax100'), relax200: loadRecords('relax200'),
+  };
   private readonly medallion = medallion();
   private muted = loadMuted();
   private music = loadMusic();
@@ -88,16 +93,27 @@ export class App {
     return MENUS.includes(this.screen) ? this.el.menuBody : this.el.overlay;
   }
 
+  /** ช่องเก็บสถิติและเกมค้างของโหมดกับระดับที่เลือกอยู่ */
+  private track(mode: Mode = this.mode): Track {
+    return trackOf(mode, this.level);
+  }
+
   /** ปุ่มระบุโหมดต่อท้ายได้ เช่น start:relax ถ้าไม่ระบุใช้โหมดล่าสุด */
   private act(action: string): void {
     sound.unlock();
     const [name, mode] = action.split(':');
     if (mode === 'competitive' || mode === 'relax') this.mode = mode;
+    if (name === 'level') {
+      this.level = RELAX_LEVELS.find((n) => String(n) === mode) ?? this.level;
+      saveLevel(this.level);
+      this.show(this.screen);
+      return;
+    }
     if (name === 'start') {
-      saveGame(this.mode, null);
-      this.play(createGame(Math.random, this.mode));
+      saveGame(this.track(), null);
+      this.play(createGame(Math.random, this.mode, this.level));
     } else if (name === 'continue') {
-      const saved = loadGame(this.mode);
+      const saved = loadGame(this.track());
       if (saved) this.play(saved);
       else this.show('home');
     } else if (name === 'pause') this.pause();
@@ -157,7 +173,7 @@ export class App {
       }
       if (spots.length >= 7) navigator.vibrate?.(30);
       if (this.game.over) this.finish();
-      else if (this.game.mode === 'relax') saveGame('relax', this.game);
+      else if (this.game.mode === 'relax') saveGame(this.track(), this.game);
     }
     this.wake();
   }
@@ -197,12 +213,12 @@ export class App {
     const gap = game.score - this.shownScore;
     this.shownScore = gap < 5 ? game.score : this.shownScore + gap * 0.2;
     el.score.textContent = fmt(this.shownScore);
-    el.best.textContent = fmt(Math.max(this.records[game.mode].top[0]?.score ?? 0, this.shownScore));
+    el.best.textContent = fmt(Math.max(this.records[trackOf(game.mode, game.moves)].top[0]?.score ?? 0, this.shownScore));
     el.shell.dataset.mode = game.mode;
     if (game.mode === 'relax') {
       el.shell.classList.remove('low');
       el.time.textContent = String(game.movesLeft);
-      el.bar.style.transform = `scaleX(${game.movesLeft / RELAX_MOVES})`;
+      el.bar.style.transform = `scaleX(${game.movesLeft / game.moves})`;
       el.biggest.textContent = game.bestGroup ? `กลุ่มใหญ่สุด ${game.bestGroup} เม็ด` : 'ไม่จับเวลา คิดได้เต็มที่';
       return;
     }
@@ -222,54 +238,60 @@ export class App {
   }
 
   private finish(): void {
-    const { mode, score, bestGroup, bestChain, elapsed } = this.game;
-    const { records, rank } = addEntry(this.records[mode], { score, group: bestGroup, chain: bestChain, at: Date.now() }, elapsed);
-    this.records[mode] = records;
-    saveRecords(mode, records);
-    saveGame(mode, null);
+    const track = trackOf(this.game.mode, this.game.moves);
+    const { score, bestGroup, bestChain, elapsed } = this.game;
+    const { records, rank } = addEntry(this.records[track], { score, group: bestGroup, chain: bestChain, at: Date.now() }, elapsed);
+    this.records[track] = records;
+    saveRecords(track, records);
+    saveGame(track, null);
     sound.playOver();
     this.show('over', rank);
   }
 
-  private topList(mode: Mode, rank = -1): string {
+  private topList(track: Track, rank = -1): string {
     const day = (at: number) => new Date(at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-    return `<ol class="top">${this.records[mode].top.map((e, i) => `<li class="${i === rank ? 'me' : ''}"><span>${i + 1}</span><b>${fmt(e.score)}</b><small>${day(e.at)}</small></li>`).join('')}</ol>`;
+    return `<ol class="top">${this.records[track].top.map((e, i) => `<li class="${i === rank ? 'me' : ''}"><span>${i + 1}</span><b>${fmt(e.score)}</b><small>${day(e.at)}</small></li>`).join('')}</ol>`;
+  }
+
+  private levels(): string {
+    return `<div class="tabs levels" role="group" aria-label="จำนวนครั้ง">${RELAX_LEVELS.map((n) => `<button data-act="level:${n}" aria-pressed="${n === this.level}">${LEVEL_NAME[n]}<small>${n} ครั้ง</small></button>`).join('')}</div>`;
   }
 
   private modeButton(mode: Mode, gem: number, about: string): string {
-    const saved = loadGame(mode);
-    const best = this.records[mode].top[0]?.score;
+    const saved = loadGame(this.track(mode));
+    const best = this.records[this.track(mode)].top[0]?.score;
     const left = saved && (mode === 'relax' ? `${saved.movesLeft} ครั้ง` : `${Math.ceil(saved.timeLeft / 1000)} วิ`);
     const line = saved ? `<b>เล่นต่อ</b> ${fmt(saved.score)} คะแนน เหลือ ${left}` : about;
     return `<div class="mode ${mode}">
       <button class="go" data-act="${saved ? 'continue' : 'start'}:${mode}"${mode === 'competitive' ? ' data-default' : ''}>${gemIcon(gem)}
         <span><strong>${MODE_NAME[mode]}</strong><small>${line}</small>${best ? `<small class="best">ดีสุด ${fmt(best)}</small>` : ''}</span></button>
-      ${saved ? `<button class="again" data-act="start:${mode}">เริ่มใหม่</button>` : ''}</div>`;
+      ${saved ? `<button class="again" data-act="start:${mode}">เริ่มใหม่</button>` : ''}
+      ${mode === 'relax' ? this.levels() : ''}</div>`;
   }
 
   private page(screen: Screen): string {
     if (screen === 'home') {
       return `<div class="home"><header>${this.medallion}<h1><span>Indian</span>Turquoise</h1></header>
         <nav>${this.modeButton('competitive', 1, 'แข่งความเร็ว ต่อคอมโบ ชิงเวลาเพิ่ม')}
-        ${this.modeButton('relax', 0, `ไม่จับเวลา ${RELAX_MOVES} ครั้ง ค่อย ๆ เลี้ยงกลุ่มใหญ่`)}
+        ${this.modeButton('relax', 0, 'ไม่จับเวลา ค่อย ๆ เลี้ยงกลุ่มใหญ่')}
         <div class="links"><button data-act="stats">สถิติ</button><button data-act="how">วิธีเล่น</button><button class="toggle" data-act="music"></button><button class="toggle" data-act="mute"></button></div></nav></div>`;
     }
     if (screen === 'stats') {
       const mode = this.mode;
-      const r = this.records[mode];
+      const r = this.records[this.track()];
       const box = (dt: string, dd: string) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
       const boxes = [box('เล่นจบแล้ว', `${fmt(r.games)} เกม`), box('กลุ่มใหญ่สุด', `${r.bestGroup} เม็ด`)];
       if (mode === 'competitive') boxes.push(box('เล่นได้นานสุด', r.longestMs ? `${Math.round(r.longestMs / 1000)} วิ` : '–'), box('คอมโบสูงสุด', String(r.bestChain)));
       const tabs = (['competitive', 'relax'] as const).map((m) => `<button data-act="stats:${m}" aria-pressed="${m === mode}">${MODE_NAME[m]}</button>`).join('');
-      return `<div class="card"><h2>สถิติ</h2><div class="tabs">${tabs}</div>
-        ${r.games ? `<dl class="four">${boxes.join('')}</dl>${this.topList(mode)}` : '<p class="note">ยังไม่มีสถิติ เล่นจบเกมแรกแล้วจะขึ้นที่นี่</p>'}
+      return `<div class="card"><h2>สถิติ</h2><div class="tabs">${tabs}</div>${mode === 'relax' ? this.levels() : ''}
+        ${r.games ? `<dl class="four">${boxes.join('')}</dl>${this.topList(this.track())}` : '<p class="note">ยังไม่มีสถิติ เล่นจบเกมแรกแล้วจะขึ้นที่นี่</p>'}
         <button class="plain" data-act="home">กลับ</button></div>`;
     }
     return `<div class="card"><h2>วิธีเล่น</h2>
       <ul class="how"><li>จิ้มหินสีเดียวกันที่ติดกัน <b>ตั้งแต่ 2 เม็ด</b></li><li>เก็บทีเดียวยิ่งเยอะ คะแนนยิ่งพุ่ง</li></ul>
       <h3>Competitive</h3><ul class="how"><li>เริ่มที่ 60 วิ เก็บ <b>7 เม็ดขึ้นไป</b> หรือต่อคอมโบ <b>ครบ 5</b> ได้เวลาเพิ่ม</li>
       <li>คอมโบนับกลุ่ม 3 เม็ดขึ้นไป ห่างกันไม่เกิน 2 วิ คะแนนคูณได้ถึง ×5</li><li>จิ้มเม็ดเดี่ยว เสีย 1 วิ และคอมโบขาด</li></ul>
-      <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เก็บได้ <b>${RELAX_MOVES} ครั้ง</b></li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
+      <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เลือกความยาวได้ <b>${RELAX_LEVELS.map((n) => `${LEVEL_NAME[n]} ${n}`).join(' · ')}</b> ครั้ง สถิติแยกกัน</li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
       <button class="plain" data-act="home">กลับ</button></div>`;
   }
 
@@ -283,10 +305,10 @@ export class App {
     }
     const relax = g.mode === 'relax';
     const boxes = relax
-      ? `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>เฉลี่ยต่อครั้ง</dt><dd>${fmt(g.score / RELAX_MOVES)}</dd></div>`
+      ? `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>เฉลี่ยต่อครั้ง</dt><dd>${fmt(g.score / g.moves)}</dd></div>`
       : `<div><dt>กลุ่มใหญ่สุด</dt><dd>${g.bestGroup}</dd></div><div><dt>คอมโบสูงสุด</dt><dd>${g.bestChain}</dd></div><div><dt>เล่นได้</dt><dd>${Math.round(g.elapsed / 1000)} วิ</dd></div>`;
-    return `<h2>${rank === 0 ? 'สถิติใหม่!' : relax ? `ครบ ${RELAX_MOVES} ครั้งแล้ว` : 'หมดเวลา'}</h2>
-      <p class="final">${fmt(g.score)}</p>
+    return `<h2>${rank === 0 ? 'สถิติใหม่!' : relax ? `ครบ ${g.moves} ครั้งแล้ว` : 'หมดเวลา'}</h2>
+      <p class="final">${fmt(g.score)}</p>${relax ? `<p class="note">Relax · ${LEVEL_NAME[g.moves]}</p>` : ''}
       <dl class="${relax ? 'four' : ''}">${boxes}</dl>
       <button class="primary" data-act="start" data-default>เล่นอีกครั้ง</button>
       <div class="pair"><button class="plain" data-act="home">หน้าแรก</button><button class="plain" data-act="stats">สถิติ</button></div>`;
@@ -304,7 +326,7 @@ export class App {
     // ตอนพักต้องบังกระดานมิด ไม่งั้นกดพักเพื่อนั่งหากลุ่มใหญ่ได้
     overlay.classList.toggle('solid', screen === 'paused' && this.game.mode === 'competitive');
     // บันทึกทันทีที่พัก (รวมตอนสลับแอป) มือถือปิดแอปเบื้องหลังเมื่อไรก็ได้โดยไม่บอก
-    if (screen === 'paused') saveGame(this.game.mode, this.game.started ? this.game : null);
+    if (screen === 'paused') saveGame(trackOf(this.game.mode, this.game.moves), this.game.started ? this.game : null);
     // เล่นอยู่แล้วกด Space ต้องไม่ไปโดนปุ่มที่เพิ่งคลิก และเนื้อหาหน้าก่อนต้องไม่เหลือให้ Enter กดซ้ำ
     menuBody.innerHTML = inMenu ? this.page(screen) : '';
     menu.scrollTop = 0;

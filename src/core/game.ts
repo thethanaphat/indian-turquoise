@@ -24,7 +24,8 @@ export const BONUS_SCALE = 0.7;
 export const BONUS_HALF_LIFE_MS = 30_000;
 
 // โหมด Relax ไม่จับเวลา แต่จำกัดจำนวนครั้ง คะแนนจึงมีความหมายและการเลี้ยงกลุ่มใหญ่เป็นการตัดสินใจจริง
-export const RELAX_MOVES = 50;
+export const RELAX_LEVELS = [50, 100, 200] as const;
+export type Level = (typeof RELAX_LEVELS)[number];
 
 export type Mode = 'competitive' | 'relax';
 
@@ -32,7 +33,8 @@ export interface Stone { id: number; color: number }
 
 export interface Game {
   mode: Mode;
-  movesLeft: number; // ใช้เฉพาะ relax
+  moves: Level; // จำนวนครั้งทั้งหมดของเกม ใช้เฉพาะ relax
+  movesLeft: number;
   grid: Stone[]; // เรียงแถวบนลงล่าง ซ้ายไปขวา
   score: number;
   timeLeft: number;
@@ -57,9 +59,9 @@ function newStone(game: { nextId: number }, rng: Rng, below?: Stone): Stone {
   return { id: game.nextId++, color };
 }
 
-export function createGame(rng: Rng, mode: Mode = 'competitive'): Game {
+export function createGame(rng: Rng, mode: Mode = 'competitive', moves: Level = 50): Game {
   const game: Game = {
-    mode, movesLeft: mode === 'relax' ? RELAX_MOVES : 0,
+    mode, moves, movesLeft: mode === 'relax' ? moves : 0,
     grid: [], score: 0, timeLeft: START_MS, elapsed: 0, started: false, over: false,
     chain: 0, comboLeft: 0, bestGroup: 0, bestChain: 0, bonusTotal: 0, nextId: 1,
   };

@@ -56,14 +56,14 @@ const relax = {
     return (others[0] ?? mine[0]).i;
   },
 };
-for (const [name, pick] of Object.entries(relax)) {
+for (const moves of G.RELAX_LEVELS) for (const [name, pick] of Object.entries(relax)) {
   const runs = [];
   for (let seed = 1; seed <= 300; seed++) {
     const rng = createRng(seed), memo = {};
-    const g = G.createGame(rng, 'relax');
+    const g = G.createGame(rng, 'relax', moves);
     while (!g.over) G.tap(g, pick(g, memo), rng);
     runs.push(g);
   }
   const mid = (f) => runs.map(f).sort((a, b) => a - b)[150];
-  console.log(`Relax ${name}`.padEnd(28), `คะแนน ${mid((g) => g.score)} (สูงสุด ${Math.max(...runs.map((g) => g.score))})`, `กลุ่มใหญ่สุด ${mid((g) => g.bestGroup)}`);
+  console.log(`Relax ${moves} ${name}`.padEnd(32), `คะแนน ${mid((g) => g.score)} (สูงสุด ${Math.max(...runs.map((g) => g.score))})`, `กลุ่มใหญ่สุด ${mid((g) => g.bestGroup)}`);
 }

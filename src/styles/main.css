@@ -130,7 +130,7 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
 @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
 
 .home nav { display: grid; gap: 10px; align-content: start; }
-.mode { display: flex; overflow: hidden; border-radius: 16px; background: var(--card); box-shadow: 0 4px 14px rgba(30, 12, 9, .35); }
+.mode { display: flex; flex-wrap: wrap; overflow: hidden; border-radius: 16px; background: var(--card); box-shadow: 0 4px 14px rgba(30, 12, 9, .35); }
 .go { flex: 1; min-width: 0; min-height: 78px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: none; text-align: left; }
 .go:active, .again:active, .links button:active { opacity: .7; }
 .gem { flex: none; width: 48px; }
@@ -140,10 +140,24 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
 .go small { display: block; font-size: .8rem; line-height: 1.35; color: var(--muted); }
 .go .best { font-weight: 700; color: var(--ink); }
 .again { flex: none; width: 72px; border-left: 1.5px dashed #d6bf9b; background: none; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.levels { grid-template-columns: repeat(3, 1fr); }
+.levels button { min-height: 44px; padding: 2px; font-size: .9rem; line-height: 1.2; }
+.levels small { display: block; font-size: .72rem; font-weight: 400; }
+.mode .levels { flex: 0 0 100%; margin: 0; padding: 0 8px 8px; background: none; }
+.mode .levels button { background: #ecdcc0; }
+.mode .levels [aria-pressed="true"] { background: var(--turq); }
 .links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .links button, .links .toggle[aria-pressed] { min-height: 46px; margin: 0; padding: 2px; border-radius: 12px; background: #6f443d; box-shadow: none; font-size: .85rem; line-height: 1.2; font-weight: 600; color: #fbf3e3; }
 .links .toggle small { display: block; font-weight: 400; }
 .links .toggle[aria-pressed="false"] { background: #55302a; color: #cbb0a0; }
+
+/* จอเล็กอย่าง iPhone SE รุ่นแรก ย่อดวงอาทิตย์ให้ทุกปุ่มอยู่ในจอเดียว */
+@media (orientation: portrait) and (max-height: 620px) {
+  .home { grid-template-rows: minmax(auto, 40dvh) auto; gap: 8px; }
+  .home nav { gap: 8px; }
+  .medallion { --size: 108px; }
+  .go { min-height: 70px; padding-block: 6px; }
+}
 
 @media (orientation: landscape) and (max-height: 500px) {
   /* จอเตี้ย: ดันเส้นขอบฟ้าลง ชื่อเกมจะได้อยู่บนท้องฟ้า */
