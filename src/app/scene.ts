@@ -21,14 +21,13 @@ export function medallion(): string {
   return `<div class="medallion" aria-hidden="true"><div class="ring">${ring}</div><img class="sun" src="${big}" alt=""></div>`;
 }
 
-const line = (body: string) =>
-  `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const icon = (body: string) => `<svg class="icon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-// วาดเองแทนอีโมจิ เพราะอีโมจิหน้าตาต่างกันตามเครื่อง และสีไม่เปลี่ยนตามปุ่มที่เลือก
+// วาดเองแทนอีโมจิ เพราะอีโมจิหน้าตาต่างกันตามเครื่อง · สีมีขอบเข้ม จึงเห็นชัดทั้งบนปุ่มครีมและปุ่มเขียวที่เลือกอยู่
 export const LEVEL_ICON = {
-  50: line('<path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.500a2.500 2.500 0 0 1 0 5H16M8 3c-1 1.300 1 2.200 0 3.500M12 3c-1 1.300 1 2.200 0 3.500"/>'), // แก้วกาแฟ
-  100: line('<path d="M9 4V2.500M3.800 6.200 2.700 5.100M14.200 6.200l1.100-1.100M2.500 11H1.500M5.600 12.600A4 4 0 1 1 12.700 9.500"/><path d="M9 20a3.500 3.500 0 0 1 0-7 5 5 0 0 1 9.500 1.200A3 3 0 0 1 18.500 20z"/>'), // แดดบ่ายกับเมฆ
-  200: line('<path d="M3 12a9 9 0 0 1 18 0zM12 3v-.5M12 12v9M8 12c0-4 1.500-7.500 4-9 2.500 1.500 4 5 4 9M6 21h12"/>'), // ร่มชายหาด
+  50: icon('<path d="M8.500 2.500c-1 1.200 1 2 0 3.300M12 2.500c-1 1.200 1 2 0 3.300" fill="none" stroke="#b98d74" stroke-width="1.700"/><path d="M16 11h1.500a2.700 2.700 0 0 1 0 5.400H15" fill="none" stroke="#a84333" stroke-width="2"/><path d="M4 9h12.500v5.500a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="#ec7d68" stroke="#a84333" stroke-width="1.300"/><path d="M5.200 9.700h10.100v1.600H5.200z" fill="#5b2d1e"/><path d="M3 21.700h14.500" stroke="#efb64a" stroke-width="2"/>'), // แก้วกาแฟ
+  100: icon('<path d="M9 1.500v1.700M2.700 4.200l1.200 1.200M15.300 4.200l-1.200 1.200M.9 10.300h1.700" stroke="#e8940f" stroke-width="1.900"/><circle cx="9" cy="10" r="4.600" fill="#ffc845" stroke="#d98a12" stroke-width="1.200"/><path d="M9.500 21.300a4 4 0 0 1-.3-8 5.200 5.200 0 0 1 9.900 1.200 3.450 3.450 0 0 1-.3 6.800z" fill="#fff" stroke="#7f9bd8" stroke-width="1.400"/>'), // แดดบ่ายกับเมฆ
+  200: icon('<path d="M12 11v10" stroke="#8a4b2c" stroke-width="2"/><path d="M4.500 21.500h15" stroke="#efb64a" stroke-width="2.600"/><path d="M2.500 12.500a9.500 9.500 0 0 1 19 0z" fill="#ec7d68" stroke="#a84333" stroke-width="1.300"/><path d="M8 12.500c0-4.500 1.700-8 4-9.400 2.300 1.400 4 4.900 4 9.400z" fill="#fff3d9" stroke="#a84333" stroke-width="1"/>'), // ร่มชายหาด
 } as const;
 
 let icons: string[] | null = null;

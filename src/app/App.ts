@@ -113,6 +113,7 @@ export class App {
     if (name === 'start') {
       saveGame(this.track(), null);
       this.play(createGame(Math.random, this.mode, this.level));
+      if (this.mode === 'competitive') sound.restartMusic();
     } else if (name === 'continue') {
       const saved = loadGame(this.track());
       if (saved) this.play(saved);
@@ -151,8 +152,9 @@ export class App {
       b.setAttribute('aria-pressed', String(on));
       b.innerHTML = `${label} <small>${on ? 'เปิด' : 'ปิด'}</small>`;
     }
-    // ตอนพักเบาลง ให้รู้ว่าเกมหยุดอยู่
-    sound.setMusic(!this.music ? 0 : this.screen === 'paused' ? 0.6 : 1.5);
+    // เพลงเร็วเฉพาะตอนแข่ง เมนูและหน้าสรุปผลกลับมาเป็นเปียโน · ตอนพักเบาลงให้รู้ว่าเกมหยุดอยู่
+    const racing = this.game.mode === 'competitive' && (this.screen === 'playing' || this.screen === 'paused');
+    sound.setMusic(!this.music ? 0 : (racing ? 0.8 : 1.7) * (this.screen === 'paused' ? 0.4 : 1), racing ? 'competitive' : 'relax');
   }
 
   private tapStone(index: number): void {
@@ -232,6 +234,7 @@ export class App {
     el.time.textContent = String(second);
     const low = game.started && second <= 10;
     el.shell.classList.toggle('low', low);
+    sound.setUrgent(low);
     if (low && second !== this.lastSecond && second > 0 && this.screen === 'playing') sound.playTick();
     this.lastSecond = second;
     el.bar.style.transform = `scaleX(${game.timeLeft / MAX_MS})`;
@@ -298,6 +301,7 @@ export class App {
       <h3>Competitive</h3><ul class="how"><li>เริ่มที่ 60 วิ เก็บ <b>7 เม็ดขึ้นไป</b> หรือต่อคอมโบ <b>ครบ 5</b> ได้เวลาเพิ่ม</li>
       <li>คอมโบนับกลุ่ม 3 เม็ดขึ้นไป ห่างกันไม่เกิน 2 วิ คะแนนคูณได้ถึง ×5</li><li>จิ้มเม็ดเดี่ยว เสีย 1 วิ และคอมโบขาด</li></ul>
       <h3>Relax</h3><ul class="how"><li>ไม่จับเวลา เลือกความยาวได้ <b>${RELAX_LEVELS.map((n) => `${LEVEL_NAME[n]} ${n}`).join(' · ')}</b> ครั้ง สถิติแยกกัน</li><li>ลองเลี้ยงสีหนึ่งไว้ เก็บสีอื่นให้มันร่วงมารวมกัน แล้วค่อยเก็บทีเดียว</li><li>เหนือกระดานบอกสีและขนาดก้อนใหญ่สุดตอนนี้ พร้อมคะแนนที่จะได้</li><li>จิ้มเม็ดเดี่ยวไม่เสียอะไร</li></ul>
+      <p class="credit">เสียงเปียโน: Salamander Grand Piano โดย Alexander Holm (CC BY 3.0)</p>
       <button class="plain" data-act="home">กลับ</button></div>`;
   }
 

@@ -146,8 +146,9 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
 .levels { grid-template-columns: repeat(3, 1fr); }
 .levels button { min-height: 44px; padding: 2px; font-size: .9rem; line-height: 1.2; }
 .levels span { display: inline-flex; align-items: center; gap: 4px; }
-.icon { width: 18px; height: 18px; flex: none; }
-.note .icon { margin-right: 4px; vertical-align: -4px; }
+.credit { margin: 0 0 10px; font-size: .72rem; color: var(--muted); }
+.icon { width: 22px; height: 22px; flex: none; }
+.note .icon { margin-right: 4px; vertical-align: -5px; }
 .levels small { display: block; font-size: .72rem; font-weight: 400; }
 .mode .levels { flex: 0 0 100%; margin: 0; padding: 0 8px 8px; background: none; }
 .mode .levels button { background: #ecdcc0; }

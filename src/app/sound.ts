@@ -1,20 +1,27 @@
-// สังเคราะห์เสียงสดด้วย Web Audio ไม่มีไฟล์เสียงให้โหลด และไล่ระดับเสียงตามคอมโบได้
-import { Music } from './music';
+// เสียงเก็บหินสังเคราะห์สดด้วย Web Audio จึงไล่ระดับเสียงตามคอมโบได้ · เพลงอยู่ใน music.ts
+import { Music, type Song } from './music';
 
 let ctx: AudioContext | null = null;
 let master: AudioNode | null = null;
 let music: Music | null = null;
 let muted = false;
 let musicVolume = 0;
+let song: Song = 'relax';
 
 export const setMuted = (value: boolean) => { muted = value; };
 
 /** 0 = ปิดเพลง */
-export function setMusic(volume: number): void {
+export function setMusic(volume: number, next: Song = song): void {
   musicVolume = volume;
-  if (volume > 0) music?.play(volume);
+  song = next;
+  if (volume > 0) music?.play(volume, song);
   else music?.stop();
 }
+
+/** เกมใหม่เริ่มต้นเพลงใหม่ ดนตรีจะไต่ขึ้นพร้อมเกม */
+export const restartMusic = () => { if (musicVolume > 0) music?.start(song); };
+/** ช่วงใกล้หมดเวลา เพลงเร่งขึ้น */
+export const setUrgent = (urgent: boolean) => { if (music) music.urgent = urgent; };
 
 /** ออกจากแอปแล้วต้องเงียบสนิท ไม่ใช่เล่นเพลงต่ออยู่เบื้องหลัง */
 export const sleep = () => { void ctx?.suspend().catch(() => {}); };
