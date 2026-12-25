@@ -14,47 +14,69 @@ export function addDays(day: string, n: number): string {
   return dayKey(new Date(y, m - 1, d + n, 12));
 }
 
-/** บอทเลี้ยงทีละสี เก็บเมื่อก้อนโตถึง size ใช้ตั้งเกณฑ์ดาวให้พอดีกับความใจดีของกระดานวันนั้น */
+interface Group { size: number; at: number; color: number }
+
+function groupsOf(game: Game): Group[] {
+  const seen = new Uint8Array(game.grid.length);
+  const out: Group[] = [];
+  game.grid.forEach((stone, i) => {
+    if (seen[i]) return;
+    const group = groupAt(game.grid, i);
+    for (const at of group) seen[at] = 1;
+    if (group.length > 1) out.push({ size: group.length, at: i, color: stone.color });
+  });
+  return out;
+}
+
+const unused = () => 0;
+
+/** บอทเลี้ยงสี keep: มองล่วงหน้าหนึ่งก้าวว่าจิ้มตรงไหนแล้วก้อนที่เลี้ยงโตสุด และเก็บเมื่อโตถึง size */
 export function botPlay(game: Game, keep: number, size: number): number {
-  const unused = () => 0;
   while (!game.over) {
-    const seen = new Set<number>();
-    let mine = { at: -1, n: 1 };
-    let other = { at: -1, n: 1 };
-    game.grid.forEach((stone, i) => {
-      if (seen.has(i)) return;
-      const group = groupAt(game.grid, i);
-      for (const at of group) seen.add(at);
-      if (stone.color === keep) {
-        if (group.length > mine.n) mine = { at: i, n: group.length };
-      } else if (group.length > other.n) other = { at: i, n: group.length };
-    });
-    const harvest = mine.at >= 0 && (mine.n >= size || game.movesLeft === 1 || other.at < 0);
-    tap(game, harvest ? mine.at : other.at, unused);
+    const groups = groupsOf(game);
+    const mine = groups.filter((g) => g.color === keep).sort((a, b) => b.size - a.size)[0];
+    const others = groups.filter((g) => g.color !== keep);
+    if (mine && (mine.size >= size || game.movesLeft === 1 || !others.length)) {
+      tap(game, mine.at, unused);
+      continue;
+    }
+    let pick = others[0].at;
+    let best = -1;
+    for (const { at } of others) {
+      const trial: Game = { ...game, daily: game.daily && { ...game.daily, drawn: [...game.daily.drawn] } };
+      tap(trial, at, unused);
+      let biggest = 0;
+      let spread = 0;
+      for (const g of groupsOf(trial)) {
+        if (g.color !== keep) continue;
+        biggest = Math.max(biggest, g.size);
+        spread += g.size ** 2;
+      }
+      const value = biggest ** 2 + spread * 0.3;
+      if (value > best) { best = value; pick = at; }
+    }
+    tap(game, pick, unused);
   }
   return game.score;
 }
 
-export function botScores(day: string): number[] {
-  const scores: number[] = [];
-  for (let keep = 0; keep < COLORS; keep++) {
-    for (const size of [20, 30, 40]) scores.push(botPlay(createGame(() => 0, 'relax', 50, day), keep, size));
-  }
-  return scores.sort((a, b) => a - b);
-}
-
 const targets = new Map<string, number[]>();
+// 1 ดาว = เท่าบอท · 3 ดาวเทียบจากฝีมือ อ.ใหม่ ที่ทำได้ 22,000-26,000 บนกระดานแรก (บอทได้ 12,600)
+const STAR_FACTORS = [1, 1.35, 1.7];
 
 /**
- * คะแนนที่ต้องได้สำหรับ 1, 2, 3 ดาว คิดจากฝีมือบอทบนกระดานวันนั้น เพราะบางวันหินเข้าทางกว่าวันอื่น
- * 3 ดาว = ชนะบอทที่ดีที่สุด 10% ทดลองกับ 20 วันแล้วทำได้จริงทุกวัน แต่ต้องวางแผน
+ * คะแนนที่ต้องได้สำหรับ 1, 2, 3 ดาว คิดจากบอทบนกระดานวันนั้น เพราะบางวันหินเข้าทางกว่าวันอื่น
+ * ใช้ค่าเฉลี่ย 5 รอบที่ดีที่สุด ไม่ใช่รอบเดียว รอบเดียวแกว่งตามโชคของบอท (ลอง 20 วัน คลาด 10% เทียบกับ 18%)
  */
 export function dailyTargets(day: string): number[] {
   let t = targets.get(day);
   if (!t) {
-    const scores = botScores(day);
-    const top = Math.max(scores[scores.length - 1] * 1.1, scores[scores.length >> 1] * 1.8);
-    targets.set(day, (t = [0.5, 0.75, 1].map((part) => Math.round((top * part) / 100) * 100)));
+    const scores: number[] = [];
+    for (let keep = 0; keep < COLORS; keep++) {
+      for (const size of [25, 32, 40]) scores.push(botPlay(createGame(unused, 'relax', 50, day), keep, size));
+    }
+    const base = scores.sort((a, b) => b - a).slice(0, 5).reduce((sum, n) => sum + n, 0) / 5;
+    targets.set(day, (t = STAR_FACTORS.map((f) => Math.round((base * f) / 100) * 100)));
   }
   return t;
 }

@@ -238,8 +238,8 @@ export class App {
       // บอกเป้าถัดไประหว่างเล่น จะได้ตัดสินใจว่าควรเสี่ยงเลี้ยงต่อไหม
       const goals = dailyTargets(game.daily.day);
       const next = goals.findIndex((t) => game.score < t);
-      el.bestLabel.textContent = next < 0 ? '★★★' : '★'.repeat(next + 1);
-      el.best.textContent = next < 0 ? 'ครบแล้ว' : fmt(goals[next]);
+      el.bestLabel.textContent = next < 0 ? 'ดีสุดวันนี้' : '★'.repeat(next + 1);
+      el.best.textContent = fmt(next < 0 ? Math.max(this.daily[game.daily.day]?.score ?? 0, this.shownScore) : goals[next]);
     } else el.best.textContent = fmt(Math.max(this.records[trackOf(game.mode, game.moves)].top[0]?.score ?? 0, this.shownScore));
     el.shell.dataset.mode = game.mode;
     if (game.mode === 'relax') {
