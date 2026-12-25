@@ -121,11 +121,11 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
 .tabs button { min-height: 40px; border-radius: 9px; background: transparent; font-weight: 600; }
 .tabs [aria-pressed="true"] { background: var(--turq); color: #fff; }
 
-.home { width: min(100%, 420px); margin: 0 auto; display: grid; grid-template-rows: minmax(auto, 50dvh) auto; align-content: start; gap: 14px; }
+.home { --hero: min(50dvh, 100dvh - 440px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); width: min(100%, 420px); margin: 0 auto; display: grid; grid-template-rows: minmax(auto, var(--hero)) auto; align-content: start; gap: 14px; }
 .home header { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .home h1 { margin: 10px 0 0; text-align: center; font-family: Copperplate, "Rockwell", Georgia, serif; font-size: clamp(1.9rem, 10vw, 2.7rem); line-height: 1; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #46241f; }
 .home h1 span { display: block; margin-bottom: 4px; font-size: .5em; letter-spacing: .42em; text-indent: .42em; }
-.medallion { --size: clamp(120px, 25dvh, 230px); position: relative; width: var(--size); height: var(--size); }
+.medallion { --size: clamp(64px, var(--hero) - 90px, 220px); position: relative; width: var(--size); height: var(--size); }
 .sun { position: absolute; inset: 14%; width: 72%; height: 72%; filter: drop-shadow(0 4px 10px rgba(116, 54, 46, .45)); }
 .ring { position: absolute; inset: 0; animation: turn 120s linear infinite; }
 .ring img { position: absolute; left: 42.5%; top: 42.5%; width: 15%; transform: rotate(var(--a)) translateY(calc(var(--size) * -.42)); }
@@ -159,11 +159,16 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
 .links .toggle[aria-pressed="false"] { background: #55302a; color: #cbb0a0; }
 
 /* จอเล็กอย่าง iPhone SE รุ่นแรก ย่อดวงอาทิตย์ให้ทุกปุ่มอยู่ในจอเดียว */
+@media (orientation: portrait) and (max-height: 700px) {
+  .home { --hero: calc(100dvh - 400px); gap: 8px; }
+  .home nav { gap: 7px; }
+  .home h1 { margin-top: 4px; font-size: 1.8rem; }
+  .go { min-height: 66px; padding-block: 5px; }
+  .gem { width: 40px; }
+}
 @media (orientation: portrait) and (max-height: 620px) {
-  .home { grid-template-rows: minmax(auto, 40dvh) auto; gap: 8px; }
-  .home nav { gap: 8px; }
-  .medallion { --size: 108px; }
-  .go { min-height: 70px; padding-block: 6px; }
+  .menu-body { padding-block: 6px; }
+  .medallion { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -171,6 +176,10 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
   .scene { height: 165%; }
   .home { width: min(100%, 760px); margin: auto; grid-template: auto / 1fr 1.25fr; align-items: center; gap: 28px; }
   .medallion { --size: 44dvh; }
+  .home nav { gap: 7px; }
+  .go { min-height: 62px; padding-block: 4px; }
+  .gem { width: 40px; }
+  .links button, .links .toggle[aria-pressed] { min-height: 42px; }
 }
 
 /* แนวนอนแผงซ้ายกว้างแค่ 210px ให้แถบก้อนใหญ่สุดขึ้นบรรทัดใหม่ได้ และดึงหน่วย "ครั้ง" กลับเข้ามาในแผง */
@@ -179,3 +188,29 @@ h3 { margin: 0 0 4px; text-align: left; font-size: .95rem; color: var(--turq); }
   [data-mode="relax"] .biggest { flex-wrap: wrap; justify-content: center; }
   [data-mode="relax"] .clock::after { left: auto; right: 8px; padding: 0; }
 }
+
+/* ---------- กระดานประจำวัน ---------- */
+.stat i { font-style: normal; }
+.tabs.three { grid-template-columns: repeat(3, 1fr); }
+.tabs.three button { padding: 2px; font-size: .88rem; }
+.daily .go strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; color: #96570a; }
+.daily em { font-size: .8rem; font-style: normal; font-weight: 600; color: var(--muted); }
+.stars { letter-spacing: 1px; white-space: nowrap; }
+.stars i { font-style: normal; color: #d9c6a4; }
+.stars i.on { color: #e79a12; }
+.won { margin: 0 0 4px; font-size: 2.2rem; line-height: 1; }
+dl .wide { grid-column: 1 / -1; }
+.goals { margin-bottom: 10px; }
+.goals div { padding: 4px 0 5px; line-height: 1.25; }
+.goals dt { color: #b98d4a; }
+.goals .hit { border-radius: 8px; background: #fbe3a6; }
+.goals .hit dt { color: #a35f06; }
+.month { display: flex; align-items: center; justify-content: space-between; }
+.month button { width: 44px; height: 40px; background: none; font-size: 1.6rem; line-height: 1; color: var(--turq); }
+.month button:disabled { opacity: .25; }
+.calendar { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 2px 0 12px; padding: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.calendar li { height: 34px; padding-top: 4px; border-radius: 7px; line-height: 1.1; color: var(--muted); }
+.calendar .head { height: 22px; font-size: .7rem; }
+.calendar small { display: block; height: 11px; font-size: .56rem; letter-spacing: -.5px; color: #d98606; }
+.calendar .played { background: #f3e3c4; font-weight: 700; color: var(--ink); }
+.calendar .today { box-shadow: inset 0 0 0 2px var(--turq); }

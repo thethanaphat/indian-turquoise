@@ -4,7 +4,7 @@ const FIELDS = ['score', 'timeLeft', 'elapsed', 'chain', 'comboLeft', 'bestGroup
 
 /** เก็บเฉพาะสี ไม่เก็บ id เพราะ id มีไว้ให้ภาพไล่ตามหินระหว่างเล่นเท่านั้น */
 export function serializeGame(game: Game): string {
-  const data: Record<string, unknown> = { mode: game.mode, moves: game.moves, movesLeft: game.movesLeft, colors: game.grid.map((s) => s.color).join('') };
+  const data: Record<string, unknown> = { mode: game.mode, moves: game.moves, daily: game.daily, movesLeft: game.movesLeft, colors: game.grid.map((s) => s.color).join('') };
   for (const key of FIELDS) data[key] = game[key];
   return JSON.stringify(data);
 }
@@ -31,7 +31,14 @@ export function parseGame(raw: string | null): Game | null {
     if (!moves) return null;
     const movesLeft = mode === 'relax' ? Number(data.movesLeft) : 0;
     if (mode === 'relax' && !(Number.isInteger(movesLeft) && movesLeft > 0 && movesLeft <= moves)) return null;
-    return { ...values, mode, moves, movesLeft, grid, started: true, over: false, nextId: grid.length + 1 };
+    let daily: Game['daily'] = null;
+    if (data.daily) {
+      const { day, drawn } = data.daily as { day: unknown; drawn: unknown };
+      if (mode !== 'relax' || typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+      if (!Array.isArray(drawn) || drawn.length !== COLS || drawn.some((n) => !Number.isInteger(n) || n < ROWS || n > 2000)) return null;
+      daily = { day, drawn: [...drawn] };
+    }
+    return { ...values, daily, mode, moves, movesLeft, grid, started: true, over: false, nextId: grid.length + 1 };
   } catch {
     return null;
   }

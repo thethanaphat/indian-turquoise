@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import * as G from '../.test-build/core/game.js';
 import { createRng } from '../.test-build/core/rng.js';
 import { addEntry, parseRecords } from '../.test-build/core/records.js';
+import * as D from '../.test-build/core/daily.js';
 import { parseGame, serializeGame } from '../.test-build/core/save.js';
 
-const EMPTY = { games: 0, top: [], bestGroup: 0, bestChain: 0, longestMs: 0 };
+const EMPTY = { games: 0, top: [], bestGroup: 0, bestChain: 0, longestMs: 0, recent: [] };
 
 // กระดานลายหมากรุก: ไม่มีสีติดกันเลย แล้วค่อยระบายกลุ่มที่อยากทดสอบทับ
 function board(paint = {}) {
@@ -153,4 +154,62 @@ test('บันทึกเกม Relax ได้ และเกมที่บ
 test('หากลุ่มใหญ่สุดบนกระดานได้ถูกทั้งขนาดและสี', () => {
   const g = board({ 0: 3, 1: 3, 2: 3, 40: 4, 41: 4, 48: 4, 49: 4, 57: 4 });
   assert.deepEqual(G.biggestGroup(g.grid), { size: 5, color: 4 });
+});
+
+test('กระดานประจำวัน: วันเดียวกันเล่นเหมือนกันได้ผลเท่ากัน คนละวันได้คนละกระดาน', () => {
+  const run = (day, seed) => { const g = G.createGame(createRng(seed), 'relax', 50, day); return [D.botPlay(g, 1, 25), g.grid.map((s) => s.color).join('')]; };
+  assert.deepEqual(run('2026-12-25', 1), run('2026-12-25', 999));
+  assert.notDeepEqual(run('2026-12-25', 1), run('2026-12-26', 1));
+});
+
+test('กระดานประจำวัน: หินในคอลัมน์มาตามคิวเดิมไม่ว่าจะจิ้มลำดับไหน และทุกวันในสองปีเล่นได้', () => {
+  const rng = createRng(4);
+  const day = '2026-12-25';
+  const g = G.createGame(rng, 'relax', 50, day);
+  const dropped = Array(G.COLS).fill(0);
+  while (!g.over) {
+    const options = g.grid.map((_, i) => i).filter((i) => G.groupAt(g.grid, i).length > 1);
+    const i = options[Math.floor(rng() * options.length)];
+    for (const at of G.groupAt(g.grid, i)) dropped[at % G.COLS]++;
+    assert.equal(G.tap(g, i, rng).reshuffled, false);
+  }
+  assert.deepEqual(g.daily.drawn, dropped.map((n) => n + G.ROWS));
+  // เม็ดบนสุดต้องเป็นเม็ดล่าสุดของคิวเสมอ
+  for (let c = 0; c < G.COLS; c++) assert.equal(g.grid[c].color, G.dailyColor(day, c, g.daily.drawn[c] - 1));
+  for (let k = 0, d = day; k < 730; k++, d = D.addDays(d, 1)) assert.ok(G.hasMove(G.createGame(rng, 'relax', 50, d).grid), d);
+});
+
+test('กระดานประจำวัน: หยุดกลางคันแล้วเล่นต่อ หินที่ร่วงมายังเหมือนเดิม', () => {
+  const a = G.createGame(createRng(1), 'relax', 50, '2026-12-25');
+  const move = (g) => G.tap(g, g.grid.findIndex((_, i) => G.groupAt(g.grid, i).length > 1), createRng(1));
+  for (let k = 0; k < 10; k++) move(a);
+  const b = parseGame(serializeGame(a));
+  for (let k = 0; k < 40; k++) { move(a); move(b); }
+  assert.equal(a.score, b.score); assert.equal(b.over, true);
+  const raw = JSON.parse(serializeGame(G.createGame(createRng(1), 'relax', 50, '2026-12-25')));
+  for (const daily of [{ day: 'x', drawn: raw.daily.drawn }, { day: '2026-12-25', drawn: [1] }]) assert.equal(parseGame(JSON.stringify({ ...raw, daily })), null);
+});
+
+test('ดาว วันติดต่อกัน และสมุดรายวัน', () => {
+  const t = D.dailyTargets('2026-12-25');
+  assert.ok(t[0] > 0 && t[0] < t[1] && t[1] < t[2]);
+  assert.deepEqual([0, t[0], t[1], t[2]].map((s) => D.starsFor(s, '2026-12-25')), [0, 1, 2, 3]);
+  let log = {};
+  for (const day of ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-24', '2026-12-25']) log = D.addDaily(log, day, 100, 5).log;
+  assert.deepEqual(D.streaks(log, '2026-12-25'), { now: 2, longest: 3 });
+  assert.equal(D.streaks(log, '2026-12-26').now, 2);
+  assert.equal(D.streaks(log, '2026-12-27').now, 0);
+  const again = D.addDaily(log, '2026-12-25', 50, 9);
+  assert.equal(again.best, false);
+  assert.deepEqual(again.log['2026-12-25'], { score: 100, group: 9, tries: 2, stars: 0 });
+  assert.equal(D.addDays('2026-12-31', 1), '2027-01-01');
+  assert.deepEqual(D.parseDaily('{"x":{},"2026-12-25":{"score":"a"},"2026-12-24":{"score":1,"group":2,"tries":1,"stars":1}}'), { '2026-12-24': { score: 1, group: 2, tries: 1, stars: 1 } });
+  for (const raw of [null, '{', 'null', '[]']) assert.deepEqual(D.parseDaily(raw), {});
+});
+
+test('ค่าเฉลี่ยเก็บแค่ 10 เกมล่าสุด', () => {
+  let r = parseRecords(null);
+  for (let i = 1; i <= 12; i++) r = addEntry(r, { score: i, group: 2, chain: 0, at: i }).records;
+  assert.deepEqual(r.recent, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual(parseRecords(JSON.stringify(r)), r);
 });

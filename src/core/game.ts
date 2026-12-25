@@ -1,4 +1,4 @@
-import { randInt, type Rng } from './rng.js';
+import { createRng, randInt, type Rng } from './rng.js';
 
 // ตรรกะเกมทั้งหมด ไม่แตะหน้าจอและไม่อ่านนาฬิกาเอง (รับเวลาที่ผ่านไปทาง tick)
 // จึงให้บอทเล่นเป็นพันเกมในไม่กี่วินาทีเพื่อจูนความยากได้ — ดู scripts/simulate.mjs
@@ -35,6 +35,8 @@ export interface Game {
   mode: Mode;
   moves: Level; // จำนวนครั้งทั้งหมดของเกม ใช้เฉพาะ relax
   movesLeft: number;
+  // กระดานประจำวัน: วันที่ และจำนวนหินที่แต่ละคอลัมน์ใช้ไปแล้ว · null = เกมสุ่มปกติ
+  daily: { day: string; drawn: number[] } | null;
   grid: Stone[]; // เรียงแถวบนลงล่าง ซ้ายไปขวา
   score: number;
   timeLeft: number;
@@ -54,17 +56,52 @@ export type TapResult =
   | { kind: 'single'; lostMs: number }
   | { kind: 'clear'; removed: number[]; color: number; points: number; multiplier: number; bonusMs: number; chain: number; reshuffled: boolean };
 
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+const columns = new Map<string, { rng: Rng; colors: number[] }>();
+
+/**
+ * หินเม็ดที่ k ของคอลัมน์ในกระดานวันนั้น แต่ละคอลัมน์มีคิวตายตัวของตัวเอง
+ * จะจิ้มลำดับไหนหินชุดเดิมก็ร่วงมาตามลำดับเดิม การเล่นซ้ำจึงวัดการวางแผน ไม่ใช่ดวง
+ */
+export function dailyColor(day: string, col: number, k: number): number {
+  const key = `${day}/${col}`;
+  let column = columns.get(key);
+  if (!column) columns.set(key, (column = { rng: createRng(hash(key)), colors: [] }));
+  const { rng, colors } = column;
+  while (colors.length <= k) {
+    const below = colors[colors.length - 1];
+    colors.push(below !== undefined && rng() < STICKY ? below : randInt(rng, COLORS));
+  }
+  return colors[k];
+}
+
+/** หินเม็ดถัดไปของคอลัมน์ จากคิวประจำวันหรือสุ่มสด */
+function drawStone(game: Game, col: number, rng: Rng, below?: Stone): Stone {
+  if (!game.daily) return newStone(game, rng, below);
+  return { id: game.nextId++, color: dailyColor(game.daily.day, col, game.daily.drawn[col]++) };
+}
+
 function newStone(game: { nextId: number }, rng: Rng, below?: Stone): Stone {
   const color = below && rng() < STICKY ? below.color : randInt(rng, COLORS);
   return { id: game.nextId++, color };
 }
 
-export function createGame(rng: Rng, mode: Mode = 'competitive', moves: Level = 50): Game {
+export function createGame(rng: Rng, mode: Mode = 'competitive', moves: Level = 50, day: string | null = null): Game {
   const game: Game = {
     mode, moves, movesLeft: mode === 'relax' ? moves : 0,
+    daily: day ? { day, drawn: new Array(COLS).fill(ROWS) } : null,
     grid: [], score: 0, timeLeft: START_MS, elapsed: 0, started: false, over: false,
     chain: 0, comboLeft: 0, bestGroup: 0, bestChain: 0, bonusTotal: 0, nextId: 1,
   };
+  if (day) {
+    game.grid = Array.from({ length: COLS * ROWS }, (_, i) => ({ id: game.nextId++, color: dailyColor(day, i % COLS, ROWS - 1 - Math.floor(i / COLS)) }));
+    return game;
+  }
   do {
     game.grid = Array.from({ length: COLS * ROWS }, () => newStone(game, rng));
   } while (!hasMove(game.grid));
@@ -129,7 +166,7 @@ function collapse(game: Game, removed: number[], rng: Rng): void {
       if (!gone.has(i)) next[write-- * COLS + c] = game.grid[i];
     }
     while (write >= 0) {
-      next[write * COLS + c] = newStone(game, rng, next[(write + 1) * COLS + c]);
+      next[write * COLS + c] = drawStone(game, c, rng, next[(write + 1) * COLS + c]);
       write--;
     }
   }
@@ -174,7 +211,9 @@ export function tap(game: Game, index: number, rng: Rng): TapResult {
   let reshuffled = false;
   // แทบไม่เกิด แต่ถ้าไม่เหลือกลุ่มให้เก็บเลย ผู้เล่นจะติดตายทั้งที่เวลายังเดิน
   while (!hasMove(game.grid)) {
-    game.grid = game.grid.map(() => newStone(game, rng));
+    // กระดานประจำวันต้องได้ผลเดิมทุกครั้งแม้ในกรณีที่แทบไม่เกิดนี้
+    const mix = game.daily ? createRng(hash(`${game.daily.day}/${game.movesLeft}/${game.nextId}`)) : rng;
+    game.grid = game.grid.map(() => newStone(game, mix));
     reshuffled = true;
   }
   if (relax && game.movesLeft === 0) game.over = true;
