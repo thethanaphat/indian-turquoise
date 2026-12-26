@@ -331,13 +331,19 @@ export class App {
       const label = e ? `${shortDay(day)} ${fmt(e.score)} คะแนน ${e.stars} ดาว` : shortDay(day);
       return `<li class="${e ? 'played' : ''}${day === today ? ' today' : ''}" aria-label="${label}">${i + 1}<small>${'★'.repeat(e?.stars ?? 0)}</small></li>`;
     });
+    // ใหม่สุดอยู่บน ดูย้อนเดือนก่อนได้ด้วยปุ่มเดียวกับปฏิทิน
+    const rows = Object.keys(this.daily).filter((d) => d.startsWith(start.slice(0, 7))).sort().reverse().map((d) => {
+      const e = this.daily[d];
+      return `<tr><th scope="row">${shortDay(d)}</th><td>${e.first ? fmt(e.first) : '–'}</td><td><b>${fmt(e.score)}</b></td><td>${e.tries}</td><td>${e.full ? `รอบ ${e.full}` : e.stars === 3 ? '✓' : '–'}</td></tr>`;
+    });
+    const history = rows.length ? `<div class="history" tabindex="0" role="region" aria-label="ผลย้อนหลังรายวัน"><table><thead><tr><th>วัน</th><th>รอบแรก</th><th>ดีสุด</th><th>เล่น</th><th>★★★</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '';
     const { now, longest } = streaks(this.daily, today);
     const total = Object.values(this.daily).reduce((sum, e) => sum + e.stars, 0);
     const done = this.daily[today];
     const goals = dailyTargets(today).map((t, i) => `<div class="${(done?.score ?? 0) >= t ? 'hit' : ''}"><dt>${'★'.repeat(i + 1)}</dt><dd>${fmt(t)}</dd></div>`).join('');
     return `<p class="note">วันนี้ ${done ? `ดีสุด <b>${fmt(done.score)}</b> จาก ${done.tries} รอบ` : 'ยังไม่ได้เล่น'}</p><dl class="goals">${goals}</dl>
       <div class="month"><button data-act="month:-1" aria-label="เดือนก่อน">‹</button><b>${first.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</b><button data-act="month:1" aria-label="เดือนถัดไป"${this.month === 0 ? ' disabled' : ''}>›</button></div>
-      <ol class="calendar">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((d) => `<li class="head" aria-hidden="true">${d}</li>`).join('')}${first.getDay() ? `<li class="gap" style="grid-column:span ${first.getDay()}" aria-hidden="true"></li>` : ''}${cells.join('')}</ol>
+      <ol class="calendar">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((d) => `<li class="head" aria-hidden="true">${d}</li>`).join('')}${first.getDay() ? `<li class="gap" style="grid-column:span ${first.getDay()}" aria-hidden="true"></li>` : ''}${cells.join('')}</ol>${history}
       <dl><div><dt>ติดต่อกัน</dt><dd>${now} วัน</dd></div><div><dt>นานสุด</dt><dd>${longest} วัน</dd></div><div><dt>ดาวรวม</dt><dd>${fmt(total)}</dd></div></dl>`;
   }
 

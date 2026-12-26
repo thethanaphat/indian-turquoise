@@ -201,10 +201,22 @@ test('ดาว วันติดต่อกัน และสมุดรา
   assert.equal(D.streaks(log, '2026-12-27').now, 0);
   const again = D.addDaily(log, '2026-12-25', 50, 9);
   assert.equal(again.best, false);
-  assert.deepEqual(again.log['2026-12-25'], { score: 100, group: 9, tries: 2, stars: 0 });
+  assert.deepEqual(again.log['2026-12-25'], { score: 100, group: 9, tries: 2, stars: 0, first: 100, full: 0 });
   assert.equal(D.addDays('2026-12-31', 1), '2027-01-01');
-  assert.deepEqual(D.parseDaily('{"x":{},"2026-12-25":{"score":"a"},"2026-12-24":{"score":1,"group":2,"tries":1,"stars":1}}'), { '2026-12-24': { score: 1, group: 2, tries: 1, stars: 1 } });
+  assert.deepEqual(D.parseDaily('{"x":{},"2026-12-25":{"score":"a"},"2026-12-24":{"score":1,"group":2,"tries":1,"stars":1}}'), { '2026-12-24': { score: 1, group: 2, tries: 1, stars: 1, first: 0, full: 0 } });
   for (const raw of [null, '{', 'null', '[]']) assert.deepEqual(D.parseDaily(raw), {});
+});
+
+test('จำคะแนนรอบแรกและรอบที่ได้ 3 ดาวครั้งแรก ข้อมูลเก่าที่ไม่มีต้องไม่ถูกเดา', () => {
+  const day = '2026-12-26';
+  const top = D.dailyTargets(day)[2];
+  let log = {};
+  for (const s of [5000, top - 10, top, top + 500]) log = D.addDaily(log, day, s, 5).log;
+  assert.deepEqual(log[day], { score: top + 500, group: 5, tries: 4, stars: 3, first: 5000, full: 3 });
+  assert.deepEqual(D.parseDaily(JSON.stringify(log)), log);
+  const old = D.parseDaily(`{"${day}":{"score":24200,"group":40,"tries":21,"stars":3}}`);
+  const next = D.addDaily(old, day, top + 100, 5).log[day];
+  assert.deepEqual([next.tries, next.first, next.full, next.stars], [22, 0, 0, 3]);
 });
 
 test('ค่าเฉลี่ยเก็บแค่ 10 เกมล่าสุด', () => {

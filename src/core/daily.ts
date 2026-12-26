@@ -1,6 +1,10 @@
 import { COLORS, createGame, groupAt, tap, type Game } from './game.js';
 
-export interface DailyEntry { score: number; group: number; tries: number; stars: number }
+export interface DailyEntry {
+  score: number; group: number; tries: number; stars: number;
+  /** คะแนนรอบแรกของวัน และรอบที่ได้ 3 ดาวครั้งแรก · 0 = ไม่รู้ (ข้อมูลก่อนเริ่มเก็บ) หรือยังไม่ได้ */
+  first: number; full: number;
+}
 export type DailyLog = Record<string, DailyEntry>;
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -61,11 +65,14 @@ export function botPlay(game: Game, keep: number, size: number): number {
 }
 
 const targets = new Map<string, number[]>();
-// 1 ดาว = เท่าบอท · 3 ดาวเทียบจากฝีมือ อ.ใหม่ ที่ทำได้ 22,000-26,000 บนกระดานแรก (บอทได้ 12,600)
+// ค่าเฉลี่ยของบอทจาก 200 กระดานนับจาก 25 ธ.ค. 2569 ถ้าแก้บอทหรือกติกากระดานต้องวัดใหม่
+const USUAL = 11_900;
+// 3 ดาวเทียบจากฝีมือ อ.ใหม่: 25 ธ.ค. ได้ 22,000-26,000 ใน 4-5 รอบ · 26 ธ.ค. เป้า 24,100 ใช้กว่า 20 รอบซึ่งโหดไป
 const STAR_FACTORS = [1, 1.35, 1.7];
 
 /**
  * คะแนนที่ต้องได้สำหรับ 1, 2, 3 ดาว คิดจากบอทบนกระดานวันนั้น เพราะบางวันหินเข้าทางกว่าวันอื่น
+ * แต่เชื่อบอทแค่ครึ่งเดียว อีกครึ่งใช้ค่าปกติ เพราะกระดานที่บอทเล่นได้ดีไม่ได้ง่ายสำหรับคนตามไปด้วย
  * ใช้ค่าเฉลี่ย 5 รอบที่ดีที่สุด ไม่ใช่รอบเดียว รอบเดียวแกว่งตามโชคของบอท (ลอง 20 วัน คลาด 10% เทียบกับ 18%)
  */
 export function dailyTargets(day: string): number[] {
@@ -75,7 +82,8 @@ export function dailyTargets(day: string): number[] {
     for (let keep = 0; keep < COLORS; keep++) {
       for (const size of [25, 32, 40]) scores.push(botPlay(createGame(unused, 'relax', 50, day), keep, size));
     }
-    const base = scores.sort((a, b) => b - a).slice(0, 5).reduce((sum, n) => sum + n, 0) / 5;
+    const bot = scores.sort((a, b) => b - a).slice(0, 5).reduce((sum, n) => sum + n, 0) / 5;
+    const base = (bot + USUAL) / 2;
     targets.set(day, (t = STAR_FACTORS.map((f) => Math.round((base * f) / 100) * 100)));
   }
   return t;
@@ -92,7 +100,9 @@ export function parseDaily(raw: string | null): DailyLog {
     for (const [day, e] of Object.entries((JSON.parse(raw ?? '') ?? {}) as DailyLog)) {
       const numbers = [e?.score, e?.group, e?.tries, e?.stars];
       if (!DAY.test(day) || numbers.some((n) => !Number.isFinite(n) || n < 0) || e.stars > 3) continue;
-      log[day] = { score: e.score, group: e.group, tries: e.tries, stars: e.stars };
+      // สองช่องนี้เพิ่มทีหลัง วันเก่าไม่มีก็ต้องไม่ทำให้ทั้งวันหาย
+      const extra = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
+      log[day] = { score: e.score, group: e.group, tries: e.tries, stars: e.stars, first: extra(e.first), full: extra(e.full) };
     }
   } catch {
     // ยังไม่มีหรืออ่านไม่ได้ เริ่มใหม่
@@ -103,11 +113,15 @@ export function parseDaily(raw: string | null): DailyLog {
 export function addDaily(log: DailyLog, day: string, score: number, group: number): { log: DailyLog; best: boolean } {
   const old = log[day];
   const best = !old || score > old.score;
+  const tries = (old?.tries ?? 0) + 1;
+  const stars = starsFor(score, day);
   const entry = {
     score: Math.max(score, old?.score ?? 0),
     group: Math.max(group, old?.group ?? 0),
-    tries: (old?.tries ?? 0) + 1,
-    stars: Math.max(starsFor(score, day), old?.stars ?? 0),
+    tries,
+    stars: Math.max(stars, old?.stars ?? 0),
+    first: old ? old.first : score,
+    full: old?.stars === 3 ? old.full : stars === 3 ? tries : 0,
   };
   return { log: { ...log, [day]: entry }, best };
 }
